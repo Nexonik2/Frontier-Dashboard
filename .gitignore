@@ -1,0 +1,50 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Dependencies & build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# Environment variables & local caches
+.env
+.env.*
+!.env.example
+*.log
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+
+# Local schema & discovery dumps
+frontier_schema_dump.txt
+scripts/*.txt
+
+# One-off discovery/inspection scripts (optional)
+scripts/*.py

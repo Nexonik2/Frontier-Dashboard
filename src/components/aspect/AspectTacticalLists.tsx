@@ -1,0 +1,171 @@
+import React, { useMemo } from 'react';
+import { Clock } from 'lucide-react';
+import type { AspectId, NormalizedArmy, NormalizedRealm } from '../../types/frontier';
+import { ASPECT_META, formatNumber, formatRelativeTime } from '../../utils/parsers';
+import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+
+interface AspectTacticalListsProps {
+  selectedAspect: AspectId | 'ALL';
+  allRealms: NormalizedRealm[];
+  topArmies: NormalizedArmy[];
+  rosterByActivity: NormalizedRealm[];
+  profiles: PlayerProfileMap;
+  onSelectPlayer: (realm: NormalizedRealm) => void;
+}
+
+export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
+  selectedAspect,
+  allRealms,
+  topArmies,
+  rosterByActivity,
+  profiles,
+  onSelectPlayer,
+}) => {
+  const activeMeta = selectedAspect === 'ALL' ? null : ASPECT_META[selectedAspect];
+  const strongestArmyTroops = topArmies[0]?.troops ?? 0;
+
+  const realmByEntityId = useMemo(() => {
+    const map = new Map<string, NormalizedRealm>();
+    for (const r of allRealms) {
+      map.set(r.entityId, r);
+    }
+    return map;
+  }, [allRealms]);
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:items-stretch">
+      {/* Left Card: Top 10 Deployed Armies */}
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col">
+        <h3 className="text-sm font-bold text-slate-100 mb-3">
+          {activeMeta ? `${activeMeta.name} Top 10 Deployed Armies` : 'Top 10 Deployed Armies'}
+        </h3>
+
+        <div className="space-y-2 flex-1">
+          {topArmies.map((army, idx) => {
+            const parent = realmByEntityId.get(army.realmEntityId);
+            const armyAspectMeta = ASPECT_META[army.aspectId];
+            const label = parent
+              ? formatPlayerIdentity(parent, profiles).primaryName
+              : `Realm #${army.realmId}`;
+            const floorLabel = army.inDeep
+                ? 'The Deep (-3)'
+                : army.inEthereal
+                  ? 'Ethereal (-1 / -2)'
+                  : 'Surface (0)';
+            const strengthPct =
+              strongestArmyTroops > 0
+                ? Math.max(4, (army.troops / strongestArmyTroops) * 100)
+                : 0;
+
+            return (
+              <button
+                key={army.explorerId}
+                onClick={() => parent && onSelectPlayer(parent)}
+                className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 text-left text-xs transition cursor-pointer space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-medium text-slate-100 flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-slate-500">#{idx + 1}</span>
+                      <span>{label}</span>
+                      {selectedAspect === 'ALL' && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${armyAspectMeta.badgeBg} ${armyAspectMeta.badgeText} ${armyAspectMeta.border}`}
+                        >
+                          {armyAspectMeta.name}
+                        </span>
+                      )}
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                          army.inDeep
+                            ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                            : 'bg-slate-800 text-slate-300 border-slate-700'
+                        }`}
+                      >
+                        {floorLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="font-mono font-bold text-amber-300">
+                      {formatNumber(army.troops)} troops
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {Math.round(
+                        strongestArmyTroops > 0 ? (army.troops / strongestArmyTroops) * 100 : 0
+                      )}
+                      %
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                  <div
+                    style={{ width: `${strengthPct}%` }}
+                    className={`h-full ${armyAspectMeta.barFill} transition-all duration-500`}
+                  />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right Card: Full-Height Scrollable Player Activity */}
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col">
+        <h3 className="text-sm font-bold text-slate-100 mb-3">
+          {activeMeta ? `${activeMeta.name} Player Activity & Glory` : 'Player Activity & Glory'}
+        </h3>
+
+        <div className="relative flex-1 min-h-[420px]">
+          <div className="lg:absolute lg:inset-0 overflow-y-auto custom-scrollbar space-y-2 pr-1.5">
+            {rosterByActivity.map((realm) => {
+              const identity = formatPlayerIdentity(realm, profiles);
+              const realmAspectMeta = ASPECT_META[realm.aspectId];
+              const eligible = realm.glory >= 100;
+              return (
+                <button
+                  key={realm.entityId}
+                  onClick={() => onSelectPlayer(realm)}
+                  className="w-full flex items-center justify-between p-2.5 rounded-lg bg-slate-950/60 border border-slate-800 hover:border-slate-700 text-left text-xs transition cursor-pointer"
+                >
+                  <div>
+                    <div className="font-medium text-slate-100 flex flex-wrap items-center gap-2">
+                      <span>{identity.primaryName}</span>
+                      {selectedAspect === 'ALL' && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${realmAspectMeta.badgeBg} ${realmAspectMeta.badgeText} ${realmAspectMeta.border}`}
+                        >
+                          {realmAspectMeta.name}
+                        </span>
+                      )}
+                      <span className="text-[11px] text-slate-400 font-normal">
+                        ({realm.tierName})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1.5">
+                      <Clock className="h-3 w-3 text-slate-500" />
+                      <span>{formatRelativeTime(realm.lastActiveAt)}</span>
+                    </div>
+                  </div>
+
+                  <div className="text-right font-mono shrink-0">
+                    <div className={eligible ? 'text-emerald-300 font-semibold' : 'text-slate-300'}>
+                      {formatNumber(realm.glory, 1)} Glory
+                    </div>
+                    {!eligible && (
+                      <div className="text-[10px] text-slate-500">
+                        Needs {formatNumber(Math.max(0, 100 - realm.glory), 0)} more
+                      </div>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

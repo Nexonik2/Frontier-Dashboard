@@ -1,0 +1,179 @@
+import React from 'react';
+import { Shield, Swords } from 'lucide-react';
+import type {
+  AspectId,
+  NormalizedArmy,
+  NormalizedDeepSite,
+  NormalizedRealm,
+} from '../../types/frontier';
+import { ASPECT_META, formatNumber } from '../../utils/parsers';
+import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+
+interface DeepArmiesListProps {
+  deepArmies: NormalizedArmy[];
+  deepSites: NormalizedDeepSite[];
+  selectedAspect: AspectId | 'ALL';
+  realmByEntityId: Map<string, NormalizedRealm>;
+  profiles: PlayerProfileMap;
+  onSelectPlayer: (realm: NormalizedRealm) => void;
+}
+
+function getActiveBoosts(army: NormalizedArmy): string[] {
+  const list: string[] = [];
+  if (army.damageBoostPct > 0) list.push(`+${army.damageBoostPct}% DMG`);
+  if (army.defenseBoostPct > 0) list.push(`-${army.defenseBoostPct}% DMG Taken`);
+  if (army.staminaBoostPct > 0) list.push(`+${army.staminaBoostPct}% Stamina`);
+  if (army.exploreBoostPct > 0) list.push(`+${army.exploreBoostPct}% Loot`);
+  return list;
+}
+
+function getOathPillClass(oathName: string): string {
+  if (oathName === 'Vitriol') {
+    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+  }
+  if (oathName === 'Protection' || oathName === 'Giants') {
+    return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+  }
+  return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35';
+}
+
+export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
+  deepArmies,
+  deepSites,
+  selectedAspect,
+  realmByEntityId,
+  profiles,
+  onSelectPlayer,
+}) => {
+  const siteByNumber = new Map<number, NormalizedDeepSite>();
+  for (const s of deepSites) siteByNumber.set(s.siteNumber, s);
+
+  const visibleArmies = [...deepArmies]
+    .filter((a) => (selectedAspect === 'ALL' ? true : a.aspectId === selectedAspect))
+    .sort((a, b) => b.troops - a.troops);
+
+  return (
+    <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
+      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 className="text-sm font-bold text-slate-100 inline-flex items-center gap-2">
+          <Swords className="h-4 w-4 text-amber-400" />
+          <span>Deployed Armies in The Deep ({visibleArmies.length})</span>
+        </h3>
+      </div>
+
+      {visibleArmies.length === 0 ? (
+        <div className="p-6 text-center text-xs text-slate-500">
+          {selectedAspect === 'ALL'
+            ? 'No armies are currently deployed in The Deep.'
+            : `No ${ASPECT_META[selectedAspect].name} armies are currently in The Deep.`}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
+                <th className="py-2.5 px-4 font-semibold">Player</th>
+                <th className="py-2.5 px-4 font-semibold">Aspect</th>
+                <th className="py-2.5 px-4 font-semibold">Unit Type</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Troops</th>
+                <th className="py-2.5 px-4 font-semibold">Oaths</th>
+                <th className="py-2.5 px-4 font-semibold">Active Boosts</th>
+                <th className="py-2.5 px-4 font-semibold text-right">Deep Assignment</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {visibleArmies.map((army) => {
+                const parentRealm = realmByEntityId.get(army.realmEntityId);
+                const meta = ASPECT_META[army.aspectId];
+                const playerName = parentRealm
+                  ? formatPlayerIdentity(parentRealm, profiles).primaryName
+                  : `Realm #${army.realmId}`;
+                const boosts = getActiveBoosts(army);
+                const guardedSite =
+                  army.guardingSiteNumber !== null
+                    ? siteByNumber.get(army.guardingSiteNumber)
+                    : undefined;
+
+                return (
+                  <tr
+                    key={army.explorerId}
+                    onClick={() => parentRealm && onSelectPlayer(parentRealm)}
+                    className="hover:bg-slate-800/40 transition cursor-pointer"
+                  >
+                    <td className="py-2.5 px-4 font-semibold text-slate-100 whitespace-nowrap">
+                      {playerName}
+                    </td>
+
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
+                      >
+                        {meta.name}
+                      </span>
+                    </td>
+
+                    <td className="py-2.5 px-4 text-slate-200 whitespace-nowrap">
+                      {army.category}
+                    </td>
+
+                    <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
+                      {formatNumber(army.troops)}
+                    </td>
+
+                    <td className="py-2.5 px-4">
+                      {army.oaths.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {army.oaths.map((oath) => (
+                            <span
+                              key={oath.bit}
+                              title={`${oath.name} (${oath.aspectName}): ${oath.effect}`}
+                              className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${getOathPillClass(
+                                oath.name
+                              )}`}
+                            >
+                              {oath.name}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">None</span>
+                      )}
+                    </td>
+
+                    <td className="py-2.5 px-4">
+                      {boosts.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {boosts.map((b) => (
+                            <span
+                              key={b}
+                              className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-medium"
+                            >
+                              {b}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-500">None</span>
+                      )}
+                    </td>
+
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      {guardedSite ? (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium text-[11px]">
+                          <Shield className="h-3 w-3 shrink-0" />
+                          Guarding #{guardedSite.siteNumber} {guardedSite.kindName}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 text-[11px]">Roaming</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+};
