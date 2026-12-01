@@ -71,10 +71,10 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
     <div className="space-y-4">
       {/* Row 1: Aspect Deployed Strength + Daily Active Players */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="lg:col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5">
-              <BarChart3 className="h-4 w-4 text-amber-400" />
+              <BarChart3 className="h-4 w-4 text-amber-400 shrink-0" />
               <h3 className="text-sm font-bold text-slate-100">Aspect Deployed Strength</h3>
               <InfoPopover
                 title="Aspect Deployed Strength"
@@ -83,8 +83,8 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2.5 text-[11px] text-slate-300">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 sm:gap-3">
+              <div className="flex items-center gap-2 sm:gap-2.5 text-[11px] text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <span className="h-2 w-2 rounded-xs bg-amber-400" /> Knights
                 </span>
@@ -123,6 +123,8 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
 
           <div className="space-y-3">
             {strengthRankedRows.map((row) => {
+              const isHighlighted =
+                selectedAspect === 'ALL' || selectedAspect === row.id;
               const vsLeaderPct =
                 maxAspectTroops > 0 ? (row.totalTroops / maxAspectTroops) * 100 : 0;
               const barScale = strengthMode === 'troops' ? vsLeaderPct : 100;
@@ -135,16 +137,23 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
                 row.totalTroops > 0 ? (row.scouts / row.totalTroops) * 100 : 0;
 
               return (
-                <div key={row.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className={`font-bold ${row.meta.badgeText}`}>{row.meta.name}</span>
+                <div
+                  key={row.id}
+                  className={`space-y-1 transition-opacity duration-300 ${
+                    isHighlighted ? 'opacity-100' : 'opacity-30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className={`font-bold truncate ${row.meta.badgeText}`}>
+                      {row.meta.name}
+                    </span>
                     {strengthMode === 'troops' ? (
-                      <span className="font-mono text-slate-200">
+                      <span className="font-mono text-slate-200 shrink-0">
                         {formatNumber(row.totalTroops)}{' '}
                         <span className="text-slate-500">({Math.round(vsLeaderPct)}%)</span>
                       </span>
                     ) : (
-                      <div className="inline-flex items-center gap-2.5 font-mono text-[11px] text-slate-300">
+                      <div className="inline-flex items-center gap-1.5 sm:gap-2.5 font-mono text-[10px] sm:text-[11px] text-slate-300 shrink-0">
                         <span className="inline-flex items-center gap-1">
                           <span className="h-2 w-2 rounded-full bg-amber-400" />
                           {Math.round(knightPct)}%
@@ -191,7 +200,7 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
         </section>
 
         {/* Daily Active Players Vertical Column Chart */}
-        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3">
+        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-bold text-slate-100">
@@ -209,38 +218,40 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
               No daily activity history recorded yet.
             </div>
           ) : (
-            <div className="pt-2">
-              <div className="h-36 flex items-end justify-between gap-1.5 px-1 border-b border-slate-800 pb-1.5">
-                {dayPoints.map((pt) => {
-                  const heightPct = Math.max(8, Math.round((pt.count / maxDailyVal) * 100));
-                  return (
-                    <div
-                      key={pt.day}
-                      className="flex-1 h-full flex flex-col items-center justify-end gap-1 group"
-                      title={`Day ${pt.day}: ${pt.count} active players`}
-                    >
-                      <span className="text-[10px] font-mono text-slate-300">{pt.count}</span>
+            <div className="pt-2 overflow-x-auto no-scrollbar">
+              <div style={{ minWidth: `${Math.max(240, dayPoints.length * 22)}px` }}>
+                <div className="h-36 flex items-end justify-between gap-1.5 px-1 border-b border-slate-800 pb-1.5">
+                  {dayPoints.map((pt) => {
+                    const heightPct = Math.max(8, Math.round((pt.count / maxDailyVal) * 100));
+                    return (
                       <div
-                        style={{ height: `${heightPct}%` }}
-                        className={`w-full max-w-[26px] rounded-t-md transition-all duration-500 ${
-                          activeMeta ? activeMeta.barFill : 'bg-sky-400'
-                        } opacity-90 group-hover:opacity-100`}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                        key={pt.day}
+                        className="flex-1 h-full flex flex-col items-center justify-end gap-1 group"
+                        title={`Day ${pt.day}: ${pt.count} active players`}
+                      >
+                        <span className="text-[10px] font-mono text-slate-300">{pt.count}</span>
+                        <div
+                          style={{ height: `${heightPct}%` }}
+                          className={`w-full max-w-[26px] rounded-t-md transition-all duration-500 ${
+                            activeMeta ? activeMeta.barFill : 'bg-sky-400'
+                          } opacity-90 group-hover:opacity-100`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
 
-              {/* Numeric Day Labels Only */}
-              <div className="flex items-center justify-between gap-1.5 px-1 pt-1.5">
-                {dayPoints.map((pt) => (
-                  <span
-                    key={pt.day}
-                    className="flex-1 text-center text-[10px] font-mono text-slate-400"
-                  >
-                    {pt.day}
-                  </span>
-                ))}
+                {/* Numeric Day Labels Only */}
+                <div className="flex items-center justify-between gap-1.5 px-1 pt-1.5">
+                  {dayPoints.map((pt) => (
+                    <span
+                      key={pt.day}
+                      className="flex-1 text-center text-[10px] font-mono text-slate-400"
+                    >
+                      {pt.day}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -249,9 +260,9 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
 
       {/* Row 2: Scoped Troop Composition + Realm Tiers by Aspect (Settlement -> Empire) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-4">
+        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-4">
           <div className="flex items-center gap-1.5">
-            <Shield className="h-4 w-4 text-sky-400" />
+            <Shield className="h-4 w-4 text-sky-400 shrink-0" />
             <h3 className="text-sm font-bold text-slate-100">
               Troop Composition ({activeMeta ? activeMeta.name : 'All'})
             </h3>
@@ -288,10 +299,10 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
         </section>
 
         {/* Common Vertical Grouped Bar Chart (Settlement -> City -> Kingdom -> Empire) */}
-        <section className="lg:col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3">
+        <section className="lg:col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Castle className="h-4 w-4 text-amber-400" />
+              <Castle className="h-4 w-4 text-amber-400 shrink-0" />
               <h3 className="text-sm font-bold text-slate-100">Realm Tiers by Aspect</h3>
               <InfoPopover
                 title="Realm Tiers by Aspect"
@@ -299,31 +310,44 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px]">
-              {orderedAspects.map((r) => (
-                <span key={r.id} className="inline-flex items-center gap-1.5 text-slate-300">
-                  <span className={`h-2 w-2 rounded-xs ${r.meta.barFill}`} />
-                  <span className={r.meta.badgeText}>{r.meta.name}</span>
-                </span>
-              ))}
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-[11px]">
+              {orderedAspects.map((r) => {
+                const isHighlighted =
+                  selectedAspect === 'ALL' || selectedAspect === r.id;
+                return (
+                  <span
+                    key={r.id}
+                    className={`inline-flex items-center gap-1.5 text-slate-300 transition-opacity duration-300 ${
+                      isHighlighted ? 'opacity-100' : 'opacity-30'
+                    }`}
+                  >
+                    <span className={`h-2 w-2 rounded-xs ${r.meta.barFill}`} />
+                    <span className={r.meta.badgeText}>{r.meta.name}</span>
+                  </span>
+                );
+              })}
             </div>
           </div>
 
           <div className="pt-1">
-            <div className="h-36 grid grid-cols-4 gap-3 sm:gap-6 border-b border-slate-800 pb-1.5 px-2">
+            <div className="h-36 grid grid-cols-4 gap-1.5 sm:gap-6 border-b border-slate-800 pb-1.5 px-0.5 sm:px-2">
               {TIER_ORDER.map((tier) => (
                 <div
                   key={tier}
-                  className="h-full flex items-end justify-center gap-1.5 sm:gap-2"
+                  className="h-full flex items-end justify-center gap-1 sm:gap-2"
                 >
                   {orderedAspects.map((row) => {
+                    const isHighlighted =
+                      selectedAspect === 'ALL' || selectedAspect === row.id;
                     const count = row.tiers[tier];
                     const heightPct =
                       count > 0 ? Math.max(10, Math.round((count / maxTierCount) * 100)) : 4;
                     return (
                       <div
                         key={row.id}
-                        className="flex-1 max-w-[22px] h-full flex flex-col items-center justify-end gap-1 group"
+                        className={`flex-1 max-w-[22px] h-full flex flex-col items-center justify-end gap-1 group transition-opacity duration-300 ${
+                          isHighlighted ? 'opacity-100' : 'opacity-25'
+                        }`}
                         title={`${row.meta.name} ${tier}: ${count}`}
                       >
                         <span className="text-[10px] font-mono text-slate-300">{count}</span>
@@ -331,7 +355,7 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
                           style={{ height: `${heightPct}%` }}
                           className={`w-full rounded-t-sm transition-all duration-500 ${
                             count > 0 ? row.meta.barFill : 'bg-slate-800/60'
-                          } opacity-90 group-hover:opacity-100`}
+                          } opacity-95 group-hover:opacity-100`}
                         />
                       </div>
                     );
@@ -341,9 +365,12 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
             </div>
 
             {/* Tier X-Axis Labels */}
-            <div className="grid grid-cols-4 gap-3 sm:gap-6 px-2 pt-1.5 text-center">
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-6 px-0.5 sm:px-2 pt-1.5 text-center">
               {TIER_ORDER.map((tier) => (
-                <span key={tier} className="text-[11px] font-medium text-slate-300">
+                <span
+                  key={tier}
+                  className="text-[10px] sm:text-[11px] font-medium text-slate-300 truncate"
+                >
                   {tier}
                 </span>
               ))}

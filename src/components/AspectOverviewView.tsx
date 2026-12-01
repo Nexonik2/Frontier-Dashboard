@@ -8,6 +8,7 @@ import { AspectComparisonTable } from './aspect/AspectComparisonTable';
 import { AspectKpiCards, type AspectBaneSummary } from './aspect/AspectKpiCards';
 import { AspectTacticalLists } from './aspect/AspectTacticalLists';
 import { BaneQuestTracker } from './aspect/BaneQuestTracker';
+import { AspectFilterBar } from './common/AspectFilterBar';
 
 interface AspectOverviewViewProps {
   data: FrontierDashboardData;
@@ -222,39 +223,12 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
   }, [realms, armies, priorDayActivity, selectedAspect, questStates]);
 
   return (
-    <div className="space-y-6 text-left">
+    <div className="space-y-5 sm:space-y-6 text-left">
       {/* Aspect Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => setSelectedAspect('ALL')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
-            selectedAspect === 'ALL'
-              ? 'bg-slate-800 text-white border-slate-600'
-              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-          }`}
-        >
-          All
-        </button>
-
-        {([1, 2, 3, 4] as AspectId[]).map((id) => {
-          const m = ASPECT_META[id];
-          const active = selectedAspect === id;
-          return (
-            <button
-              key={id}
-              onClick={() => setSelectedAspect(id)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold border transition inline-flex items-center gap-2 cursor-pointer ${
-                active
-                  ? `${m.badgeBg} ${m.badgeText} ${m.border}`
-                  : `bg-slate-900 border-slate-800 ${m.badgeText} opacity-75 hover:opacity-100 hover:border-slate-700`
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${m.barFill}`} />
-              <span>{m.name}</span>
-            </button>
-          );
-        })}
-      </div>
+      <AspectFilterBar
+        selectedAspect={selectedAspect}
+        onSelectAspect={setSelectedAspect}
+      />
 
       <AspectKpiCards
         selectedAspect={selectedAspect}

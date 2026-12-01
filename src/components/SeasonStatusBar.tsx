@@ -61,10 +61,10 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
   return (
     <div
       ref={containerRef}
-      className="rounded-xl bg-slate-900/90 border border-slate-800 px-4 py-3 mb-6 flex flex-wrap items-center justify-between gap-3 text-xs"
+      className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 mb-4 sm:mb-6 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
     >
       {/* Left: Settled Realms | Game Day: Y/50 (Ends in ...) | Next Day Length */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1.5 text-slate-300">
           <Users className="h-3.5 w-3.5 text-amber-400 shrink-0" />
           <span>
@@ -75,7 +75,7 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
           </span>
         </span>
 
-        <span className="text-slate-700">|</span>
+        <span className="hidden sm:inline text-slate-700">|</span>
 
         <span className="inline-flex items-center gap-1.5 text-slate-300">
           <Clock className="h-3.5 w-3.5 text-sky-400 shrink-0" />
@@ -94,9 +94,9 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
           </span>
         </span>
 
-        <span className="text-slate-700">|</span>
+        <span className="hidden sm:inline text-slate-700">|</span>
 
-        <span className="text-slate-400">
+        <span className="text-slate-400 pl-5 sm:pl-0">
           Next Day Length: <strong className="text-slate-200">{nextDayHours}h</strong>
         </span>
       </div>
@@ -105,28 +105,30 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
       <div className="relative">
         <button
           onClick={() => setBaneOpen((v) => !v)}
-          className={`px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 font-medium transition cursor-pointer ${
+          className={`w-full sm:w-auto justify-between sm:justify-start px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 font-medium transition cursor-pointer ${
             activeBane
               ? 'bg-rose-500/15 border-rose-500/40 text-rose-200 hover:bg-rose-500/20'
               : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
           }`}
         >
-          {activeBane ? (
-            <>
-              <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-              <span>World Bane: {activeBane.title}</span>
-            </>
-          ) : (
-            <>
-              <Activity className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-              <span>No World Bane</span>
-            </>
-          )}
+          <span className="inline-flex items-center gap-1.5">
+            {activeBane ? (
+              <>
+                <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                <span>World Bane: {activeBane.title}</span>
+              </>
+            ) : (
+              <>
+                <Activity className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <span>No World Bane</span>
+              </>
+            )}
+          </span>
           <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" />
         </button>
 
         {baneOpen && (
-          <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-4 text-left z-40 space-y-2.5">
+          <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 mt-2 w-auto sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-3.5 sm:p-4 text-left z-40 space-y-2.5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <span className="text-xs font-bold text-slate-100">
                 {activeBane ? `Active World Bane: ${activeBane.title}` : 'Normal World Conditions'}

@@ -4,7 +4,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Coins,
   Copy,
   Shield,
   Swords,
@@ -18,11 +17,12 @@ import {
 } from '../api/heraldClient';
 import type {
   FrontierDashboardData,
+  NormalizedArmy,
   NormalizedDeepSite,
   NormalizedRealm,
 } from '../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
-import { ASPECT_META, formatNumber, formatRelativeTime } from '../utils/parsers';
+import { ASPECT_META, formatNumber, formatRelativeTime, formatFullTimestamp } from '../utils/parsers';
 
 interface PlayerInspectDrawerProps {
   realm: NormalizedRealm | null;
@@ -34,6 +34,13 @@ interface PlayerInspectDrawerProps {
 type ActionCategory = 'BATTLE' | 'EXPLORE' | 'TROOPS' | 'REALM';
 
 const ALL_CATEGORIES: ActionCategory[] = ['BATTLE', 'EXPLORE', 'TROOPS', 'REALM'];
+
+function formatPluralUnit(category: string): string {
+  if (category === 'Knight') return 'Knights';
+  if (category === 'Crossbowman') return 'Crossbowmen';
+  if (category === 'Scout') return 'Scouts';
+  return `${category}s`;
+}
 
 function classifyAction(type: string): ActionCategory {
   if (type === 'BattleEvent') return 'BATTLE';
@@ -52,26 +59,11 @@ function classifyAction(type: string): ActionCategory {
   return 'REALM';
 }
 
-function getArmyFloorBadge(army: { inDeep: boolean; inEthereal?: boolean }): {
-  label: string;
-  className: string;
-} {
-  if (army.inDeep) {
-    return {
-      label: 'The Deep (-3)',
-      className: 'bg-purple-500/15 text-purple-300 border-purple-500/30',
-    };
-  }
-  if (army.inEthereal) {
-    return {
-      label: 'Ethereal (-1 / -2)',
-      className: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-    };
-  }
-  return {
-    label: 'Surface (0)',
-    className: 'bg-slate-800 text-slate-300 border-slate-700',
-  };
+function getDeepBadgeLabel(army: NormalizedArmy): string | null {
+  if (!army.inDeep) return null;
+  return army.guardingSiteNumber !== null
+    ? `Deep · Site #${army.guardingSiteNumber}`
+    : 'The Deep (-3)';
 }
 
 export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
@@ -104,11 +96,9 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
     return { realmLookup, deepSiteLookup, armyLookup };
   }, [data.realms, data.deepSites, data.armies]);
 
-  // Keep latest lookups in a ref so live SSE updates don't re-trigger fetches or reset filters
   const lookupsRef = useRef(lookups);
   lookupsRef.current = lookups;
 
-  // Reset copy state and action filters ONLY when opening a different player
   useEffect(() => {
     setCopiedWallet(false);
     setSelectedCategories(new Set());
@@ -187,6 +177,18 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
   // Daily/Bane Quest Essence reward: 1,500 at Settlement, doubling at each tier
   const questEssenceReward = 1500 * Math.pow(2, realm.level);
 
+  const hasWorldBane = (data.worldBaneKind ?? 0) > 0;
+  const hasTeamBane = (data.teamBaneAspects ?? []).includes(realm.aspectId);
+  const isBaneQuest = hasWorldBane || hasTeamBane;
+
+  const todayQuest = playerState?.today_quest ?? null;
+  const questPct =
+    todayQuest && todayQuest.target > 0
+      ? Math.min(100, Math.round((todayQuest.progress / todayQuest.target) * 100))
+      : 0;
+  const isQuestComplete =
+    todayQuest !== null && todayQuest.progress >= todayQuest.target;
+
   const handleCopyAddress = async () => {
     try {
       await navigator.clipboard.writeText(realm.owner);
@@ -230,7 +232,7 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
         aria-label="Close player inspector"
       />
 
-      <aside className="relative z-10 w-full max-w-lg bg-slate-900 border-l border-slate-800 h-full overflow-y-auto custom-scrollbar p-6 space-y-5 text-left shadow-2xl">
+      <aside className="relative z-10 w-full max-w-lg bg-slate-900 border-l border-slate-800 h-full overflow-y-auto custom-scrollbar p-4 sm:p-6 space-y-5 text-left shadow-2xl">
         {/* Top Header */}
         <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
           <div className="min-w-0 flex-1">
@@ -263,7 +265,7 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
 
             <div className="flex items-center gap-2 text-xs text-slate-400 mt-1">
               <Clock className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-              <span>Last active: {formatRelativeTime(newestTs)}</span>
+              <span>Last active: {formatFullTimestamp(newestTs)}</span>
             </div>
 
             {/* Full Untruncated Wallet Address + Icon-Only Copy Button */}
@@ -296,75 +298,89 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
         </div>
 
         {/* Core Stats Grid */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1">
-              <Award className="h-3.5 w-3.5 text-emerald-400" /> Glory
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/80 border border-slate-800 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-400 flex items-center gap-1 truncate">
+              <Award className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-emerald-400 shrink-0" /> Glory
             </div>
-            <div className="text-base font-bold font-mono text-slate-100 mt-1">
+            <div className="text-sm sm:text-base font-bold font-mono text-slate-100 mt-1 truncate">
               {formatNumber(realm.glory, 1)}
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1">
-              <Swords className="h-3.5 w-3.5 text-sky-400" /> Armies
+          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/80 border border-slate-800 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-400 flex items-center gap-1 truncate">
+              <Swords className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-sky-400 shrink-0" /> Armies
             </div>
-            <div className="text-base font-bold font-mono text-slate-100 mt-1">
+            <div className="text-sm sm:text-base font-bold font-mono text-slate-100 mt-1 truncate">
               {armies.length} / {realm.maxArmies}
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-            <div className="text-[11px] text-slate-400 flex items-center gap-1">
-              <Shield className="h-3.5 w-3.5 text-amber-400" /> Deployed Troops
+          <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/80 border border-slate-800 min-w-0">
+            <div className="text-[10px] sm:text-[11px] text-slate-400 flex items-center gap-1 truncate">
+              <Shield className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-400 shrink-0" /> Troops
             </div>
-            <div className="text-base font-bold font-mono text-slate-100 mt-1">
+            <div className="text-sm sm:text-base font-bold font-mono text-slate-100 mt-1 truncate">
               {formatNumber(totalDeployedTroops)}
             </div>
           </div>
         </div>
 
-        {/* Live Daily / Bane Quest Telemetry */}
-        <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-4 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Daily Quest Telemetry
-            </h3>
-            {loadingState && (
-              <span className="text-[11px] text-sky-400">Syncing…</span>
-            )}
-          </div>
-
-          {playerState?.today_quest ? (
-            <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-              <div>
-                <div className="font-semibold text-slate-200 flex items-center gap-1.5">
-                  Daily Quest #{playerState.today_quest.quest_id}
-                  {playerState.today_quest.progress >=
-                    playerState.today_quest.target && (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+        {/* Today's Quest Card (Progress & Completion Status) */}
+        <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
+          {todayQuest ? (
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-semibold text-slate-100 flex flex-wrap items-center gap-1.5">
+                  <span>{isBaneQuest ? 'Today’s Bane Quest' : 'Today’s Daily Quest'}</span>
+                  {isQuestComplete && (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1 font-medium">
+                      <CheckCircle2 className="h-3 w-3" /> Completed
+                    </span>
+                  )}
+                  {loadingState && (
+                    <span className="text-[11px] font-normal text-sky-400">Syncing…</span>
                   )}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Reward: {formatNumber(playerState.today_quest.labor)} Labor •{' '}
-                  {formatNumber(questEssenceReward)} Essence
-                </div>
+
+                <span
+                  className={`font-mono font-bold shrink-0 ${
+                    isQuestComplete ? 'text-emerald-300' : 'text-sky-300'
+                  }`}
+                >
+                  {formatNumber(todayQuest.progress)} / {formatNumber(todayQuest.target)}
+                </span>
               </div>
-              <span className="font-mono font-bold text-sky-300 shrink-0">
-                {playerState.today_quest.progress} / {playerState.today_quest.target}
-              </span>
+
+              <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+                <div
+                  style={{ width: `${questPct}%` }}
+                  className={`h-full transition-all duration-500 ${
+                    isQuestComplete
+                      ? 'bg-emerald-400'
+                      : todayQuest.progress > 0
+                        ? 'bg-sky-400'
+                        : 'bg-slate-700'
+                  }`}
+                />
+              </div>
+
+              <div className="text-[11px] text-slate-400">
+                Reward: {formatNumber(todayQuest.labor)} Labor •{' '}
+                {formatNumber(questEssenceReward)} Essence
+              </div>
             </div>
           ) : (
             <p className="text-xs text-slate-500">
               {loadingState
                 ? 'Fetching quest progress from Herald…'
-                : 'No active quest telemetry reported for this wallet.'}
+                : 'No active quest reported for this wallet.'}
             </p>
           )}
         </div>
 
-        {/* Deployed Armies + Floor Badge */}
+        {/* Deployed Armies */}
         <div>
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
             Active Field Armies ({armies.length})
@@ -376,26 +392,24 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
           ) : (
             <div className="space-y-2">
               {armies.map((army) => {
-                const floor = getArmyFloorBadge(army);
+                const deepBadge = getDeepBadgeLabel(army);
                 return (
                   <div
                     key={army.explorerId}
-                    className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-center justify-between text-xs"
+                    className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-slate-100">
-                        {army.category}
-                      </span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded border ${floor.className}`}
-                      >
-                        {floor.label}
+                    <div className="font-semibold text-slate-100">
+                      {formatPluralUnit(army.category)}{' '}
+                      <span className="font-mono font-normal text-slate-300">
+                        ({formatNumber(army.troops)} troops)
                       </span>
                     </div>
-                    <div className="font-mono font-bold text-amber-300 flex items-center gap-1">
-                      <Coins className="h-3.5 w-3.5" />
-                      {formatNumber(army.troops)} troops
-                    </div>
+
+                    {deepBadge && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded border bg-purple-500/15 text-purple-300 border-purple-500/30 shrink-0">
+                        {deepBadge}
+                      </span>
+                    )}
                   </div>
                 );
               })}

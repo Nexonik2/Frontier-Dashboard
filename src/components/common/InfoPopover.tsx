@@ -42,8 +42,8 @@ export const InfoPopover: React.FC<InfoPopoverProps> = ({
 
       {open && (
         <div
-          className={`absolute top-full mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-3.5 text-left z-40 space-y-1.5 ${
-            align === 'right' ? 'right-0' : 'left-0'
+          className={`fixed sm:absolute left-3 right-3 sm:left-auto sm:right-auto top-auto mt-1.5 sm:top-full w-auto sm:w-72 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-3.5 text-left z-40 space-y-1.5 ${
+            align === 'right' ? 'sm:right-0' : 'sm:left-0'
           }`}
         >
           <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">

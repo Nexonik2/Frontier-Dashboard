@@ -51,10 +51,10 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
     totalMembers > 0 ? Math.round((upgradedCount / totalMembers) * 100) : 0;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
       {/* Card 1: Per-Aspect Bane Bars on "All", Single Aspect Bane Target, or Participation */}
       {isBaneActiveToday && selectedAspect === 'ALL' ? (
-        <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-4 flex flex-col justify-between gap-2.5">
+        <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between text-xs text-rose-300 font-medium">
             <span>World Bane Progress (25% Lift)</span>
             <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
@@ -92,12 +92,12 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
           </div>
         </div>
       ) : isBaneActiveToday ? (
-        <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-4 flex flex-col justify-between">
+        <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-3.5 sm:p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-rose-300 font-medium">
             <span>{hasTeamBane ? 'Team Bane Lift Target' : 'World Bane Lift Target'}</span>
             <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-100 mt-2">
+          <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
             {loadedQuestCount > 0
               ? `${completedQuestCount} / ${baneLiftTarget}`
               : `${baneLiftTarget} players`}
@@ -107,14 +107,14 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
           </p>
         </div>
       ) : (
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between">
+        <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Player Participation</span>
             <Activity className="h-4 w-4 text-emerald-400 shrink-0" />
           </div>
-          <div className="text-2xl font-bold font-mono text-slate-100 mt-2">
+          <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
             {fieldedPlayerCount}{' '}
-            <span className="text-sm font-sans font-normal text-slate-400">
+            <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
               / {totalMembers} ({participationPct}%)
             </span>
           </div>
@@ -125,14 +125,14 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
       )}
 
       {/* Card 2: Standing Field Strength */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between">
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span>Standing Field Strength</span>
           <Swords className="h-4 w-4 text-amber-400 shrink-0" />
         </div>
-        <div className="text-2xl font-bold font-mono text-slate-100 mt-2">
+        <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
           {formatNumber(totalTroops)}{' '}
-          <span className="text-sm font-sans font-normal text-slate-400">
+          <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
             deployed troops
           </span>
         </div>
@@ -142,14 +142,14 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
       </div>
 
       {/* Card 3: Upgraded Realms (City+) */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between">
+      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
         <div className="flex items-center justify-between text-xs text-slate-400">
           <span>Upgraded Realms (City+)</span>
           <Users className="h-4 w-4 text-sky-400 shrink-0" />
         </div>
-        <div className="text-2xl font-bold font-mono text-slate-100 mt-2">
+        <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
           {upgradedCount}{' '}
-          <span className="text-sm font-sans font-normal text-slate-400">
+          <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
             / {totalMembers} ({upgradedPct}%)
           </span>
         </div>

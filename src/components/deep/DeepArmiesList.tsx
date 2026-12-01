@@ -54,9 +54,9 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
 
   return (
     <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="p-3.5 sm:p-4 border-b border-slate-800 flex items-center justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-100 inline-flex items-center gap-2">
-          <Swords className="h-4 w-4 text-amber-400" />
+          <Swords className="h-4 w-4 text-amber-400 shrink-0" />
           <span>Deployed Armies in The Deep ({visibleArmies.length})</span>
         </h3>
       </div>
@@ -68,17 +68,17 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
             : `No ${ASPECT_META[selectedAspect].name} armies are currently in The Deep.`}
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
-                <th className="py-2.5 px-4 font-semibold">Player</th>
-                <th className="py-2.5 px-4 font-semibold">Aspect</th>
-                <th className="py-2.5 px-4 font-semibold">Unit Type</th>
-                <th className="py-2.5 px-4 font-semibold text-right">Troops</th>
-                <th className="py-2.5 px-4 font-semibold">Oaths</th>
-                <th className="py-2.5 px-4 font-semibold">Active Boosts</th>
-                <th className="py-2.5 px-4 font-semibold text-right">Deep Assignment</th>
+              <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60 whitespace-nowrap">
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Player</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Aspect</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Unit Type</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Troops</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Oaths</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Active Boosts</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Deep Assignment</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -100,11 +100,11 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                     onClick={() => parentRealm && onSelectPlayer(parentRealm)}
                     className="hover:bg-slate-800/40 transition cursor-pointer"
                   >
-                    <td className="py-2.5 px-4 font-semibold text-slate-100 whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:px-4 font-semibold text-slate-100 whitespace-nowrap">
                       {playerName}
                     </td>
 
-                    <td className="py-2.5 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
                       >
@@ -112,17 +112,17 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-2.5 px-4 text-slate-200 whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:px-4 text-slate-200 whitespace-nowrap">
                       {army.category}
                     </td>
 
-                    <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
                       {formatNumber(army.troops)}
                     </td>
 
-                    <td className="py-2.5 px-4">
+                    <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
                       {army.oaths.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="inline-flex items-center gap-1">
                           {army.oaths.map((oath) => (
                             <span
                               key={oath.bit}
@@ -140,9 +140,9 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-4">
+                    <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
                       {boosts.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
+                        <div className="inline-flex items-center gap-1">
                           {boosts.map((b) => (
                             <span
                               key={b}
@@ -157,7 +157,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">
                       {guardedSite ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium text-[11px]">
                           <Shield className="h-3 w-3 shrink-0" />

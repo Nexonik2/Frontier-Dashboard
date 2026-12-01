@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchLiveFrontierData, subscribeToHeraldUpdates } from './api/heraldClient';
 import { AspectOverviewView } from './components/AspectOverviewView';
+import { BattleSimulatorView } from './components/BattleSimulatorView';
 import { DeepRadarView } from './components/DeepRadarView';
 import { HeaderBar } from './components/HeaderBar';
 import { PlayerInspectDrawer } from './components/PlayerInspectDrawer';
@@ -67,13 +68,13 @@ export function App() {
       )}
 
       {/* Main Content */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+      <main className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex-1 min-w-0">
         {errorMsg && (
-          <div className="mb-4 p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between">
+          <div className="mb-4 p-3.5 sm:p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <span>{errorMsg}</span>
             <button
               onClick={() => loadData(true)}
-              className="px-3 py-1.5 rounded-lg bg-rose-500/30 text-white font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-rose-500/30 text-white font-medium cursor-pointer self-start sm:self-auto shrink-0"
             >
               Retry
             </button>
@@ -86,10 +87,12 @@ export function App() {
           </div>
         ) : (
           <>
-            <SeasonStatusBar
-              game={liveData.game}
-              worldBaneKind={liveData.worldBaneKind}
-            />
+            {activeTab !== 'battle-simulator' && (
+              <SeasonStatusBar
+                game={liveData.game}
+                worldBaneKind={liveData.worldBaneKind}
+              />
+            )}
 
             {activeTab === 'season-overview' && (
               <WarRoomView
@@ -112,6 +115,13 @@ export function App() {
                 data={liveData}
                 profiles={profiles}
                 onSelectPlayer={(realm) => setInspectedRealm(realm)}
+              />
+            )}
+
+            {activeTab === 'battle-simulator' && (
+              <BattleSimulatorView
+                data={liveData}
+                profiles={profiles}
               />
             )}
           </>

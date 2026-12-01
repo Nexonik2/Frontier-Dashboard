@@ -181,3 +181,20 @@ export function formatRelativeTime(
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   return `${Math.floor(diff / 86400)}d ago`;
 }
+
+export function formatFullTimestamp(
+  unixSeconds: number | null | undefined,
+  nowUnixSeconds = Math.floor(Date.now() / 1000)
+): string {
+  if (!unixSeconds || unixSeconds <= 0) return '—';
+  const formatted = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(unixSeconds * 1000));
+  return `${formatted} (${formatRelativeTime(unixSeconds, nowUnixSeconds)})`;
+}

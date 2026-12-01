@@ -43,16 +43,16 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
 
   return (
     <section
-      className={`rounded-xl bg-slate-900/90 border p-4 shadow-sm space-y-3 ${
+      className={`rounded-xl bg-slate-900/90 border p-3.5 sm:p-4 shadow-sm space-y-3 ${
         isBaneActiveToday ? 'border-rose-500/40' : 'border-slate-800'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
           <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
             {isBaneActiveToday ? (
               <>
-                <ShieldAlert className="h-4 w-4 text-rose-400" />
+                <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
                 <span>
                   {activeMeta.name}{' '}
                   {hasTeamBane ? 'Team Bane Quest Progress' : 'World Bane Quest Progress'}
@@ -60,7 +60,7 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
               </>
             ) : (
               <>
-                <CheckCircle2 className="h-4 w-4 text-sky-400" />
+                <CheckCircle2 className="h-4 w-4 text-sky-400 shrink-0" />
                 <span>{activeMeta.name} Daily Quest Progress</span>
               </>
             )}
@@ -99,7 +99,7 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 max-h-60 overflow-y-auto custom-scrollbar pr-1">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5 max-h-60 overflow-y-auto custom-scrollbar pr-1">
             {questRows.map((row) => {
               const identity = formatPlayerIdentity(row.realm, profiles);
               return (

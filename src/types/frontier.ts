@@ -1,6 +1,6 @@
 export type AspectId = 1 | 2 | 3 | 4;
 
-export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar';
+export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar' |'battle-simulator';
 
 export interface AspectMeta {
   id: AspectId;
@@ -73,7 +73,6 @@ export interface NormalizedArmy {
   tier: string;
   troops: number;
   inDeep: boolean;
-  inEthereal: boolean;
   guardingSiteNumber: number | null;
   guardSlot: number | null; // 1-based slot (1..4) when guarding a Deep site
   battleCooldownEnd: number;

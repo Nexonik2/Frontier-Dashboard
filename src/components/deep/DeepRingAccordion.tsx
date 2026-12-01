@@ -110,29 +110,31 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
             <button
               type="button"
               onClick={() => toggleRing(ring)}
-              className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-800/30 transition cursor-pointer"
+              className="w-full px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-1.5 sm:gap-2 text-left hover:bg-slate-800/30 transition cursor-pointer"
             >
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
                 <ChevronDown
-                  className={`h-4 w-4 text-slate-400 transition-transform ${
+                  className={`h-4 w-4 text-slate-400 shrink-0 transition-transform ${
                     isOpen ? 'rotate-180' : ''
                   }`}
                 />
-                <span className="text-sm font-bold text-slate-100">Ring {ring}</span>
+                <span className="text-sm font-bold text-slate-100 shrink-0">Ring {ring}</span>
 
                 {unlocked ? (
                   <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
                     Unlocked
                   </span>
                 ) : (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-900 text-slate-400 border border-slate-800 inline-flex items-center gap-1 font-medium">
-                    <Lock className="h-3 w-3" /> Locked ({deepRealmsCount} / {req} Active Deep
-                    Realms)
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-900 text-slate-400 border border-slate-800 inline-flex items-center gap-1 font-medium leading-tight">
+                    <Lock className="h-3 w-3 shrink-0" />
+                    <span>
+                      Locked ({deepRealmsCount} / {req} Active Deep Realms)
+                    </span>
                   </span>
                 )}
               </div>
 
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-slate-400 pl-6 sm:pl-0">
                 {selectedAspect === 'ALL'
                   ? `${capturedCount} / ${ringSites.length} Captured`
                   : `${visibleSites.length} Held by ${ASPECT_META[selectedAspect].name}`}
@@ -141,7 +143,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
 
             {/* Drawer Body */}
             {isOpen && (
-              <div className="p-4 pt-1 border-t border-slate-800/70">
+              <div className="p-3 sm:p-4 pt-1 border-t border-slate-800/70">
                 {visibleSites.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center">
                     {selectedAspect === 'ALL'
@@ -158,7 +160,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                       return (
                         <div
                           key={site.entityId}
-                          className={`rounded-xl p-3.5 border flex flex-col justify-between gap-2.5 ${
+                          className={`rounded-xl p-3 sm:p-3.5 border flex flex-col justify-start gap-2.5 ${
                             !unlocked
                               ? 'bg-slate-950/70 border-slate-800/60 opacity-70'
                               : ctrlMeta
@@ -167,9 +169,9 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                           }`}
                         >
                           {/* Site Header */}
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
                             <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-xs font-mono text-slate-500">
+                              <span className="text-xs font-mono text-slate-500 shrink-0">
                                 #{site.siteNumber}
                               </span>
                               <span className="text-xs font-bold text-slate-100 truncate">
@@ -192,9 +194,9 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                           </div>
 
                           {/* Total Garrison Readout */}
-                          <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-800/80">
+                          <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-slate-800/80">
                             <span className="text-slate-400 inline-flex items-center gap-1">
-                              <Shield className="h-3.5 w-3.5 text-slate-500" />
+                              <Shield className="h-3.5 w-3.5 text-slate-500 shrink-0" />
                               Total Garrison
                             </span>
                             <strong className="font-mono text-slate-100">
@@ -217,7 +219,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                                     key={squad.explorerId}
                                     type="button"
                                     onClick={() => parentRealm && onSelectPlayer(parentRealm)}
-                                    className="w-full px-2.5 py-2 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-slate-700 text-left text-[11px] transition cursor-pointer space-y-1.5"
+                                    className="w-full px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-slate-700 text-left text-[11px] transition cursor-pointer space-y-1.5"
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 min-w-0">

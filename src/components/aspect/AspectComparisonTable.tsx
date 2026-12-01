@@ -77,16 +77,16 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
 
   return (
     <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
-      <div className="p-4 border-b border-slate-800">
+      <div className="p-3.5 sm:p-4 border-b border-slate-800">
         <h3 className="text-sm font-bold text-slate-100">Aspects Comparison</h3>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto custom-scrollbar">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60">
-              <th className="py-2.5 px-4 font-semibold">Aspect</th>
-              <th className="py-2.5 px-4 font-semibold text-right">
+            <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60 whitespace-nowrap">
+              <th className="py-2.5 px-3 sm:px-4 font-semibold">Aspect</th>
+              <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">
                 <button
                   onClick={() => handleSort('realms')}
                   className="inline-flex items-center justify-end gap-1 hover:text-slate-200 cursor-pointer ml-auto"
@@ -95,7 +95,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                   {renderSortIcon('realms')}
                 </button>
               </th>
-              <th className="py-2.5 px-4 font-semibold text-right">
+              <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">
                 <button
                   onClick={() => handleSort('fielded')}
                   className="inline-flex items-center justify-end gap-1 hover:text-slate-200 cursor-pointer ml-auto"
@@ -104,7 +104,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                   {renderSortIcon('fielded')}
                 </button>
               </th>
-              <th className="py-2.5 px-4 font-semibold text-right">
+              <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">
                 <button
                   onClick={() => handleSort('troops')}
                   className="inline-flex items-center justify-end gap-1 hover:text-slate-200 cursor-pointer ml-auto"
@@ -113,7 +113,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                   {renderSortIcon('troops')}
                 </button>
               </th>
-              <th className="py-2.5 px-4 font-semibold text-right">
+              <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">
                 <button
                   onClick={() => handleSort('avgTroops')}
                   className="inline-flex items-center justify-end gap-1 hover:text-slate-200 cursor-pointer ml-auto"
@@ -122,7 +122,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                   {renderSortIcon('avgTroops')}
                 </button>
               </th>
-              <th className="py-2.5 px-4 font-semibold text-right">
+              <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">
                 <button
                   onClick={() => handleSort('altar')}
                   className="inline-flex items-center justify-end gap-1 hover:text-slate-200 cursor-pointer ml-auto"
@@ -135,14 +135,20 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
           </thead>
           <tbody className="divide-y divide-slate-800/70">
             {sortedRows.map((row) => {
-              const isHighlighted = selectedAspect === row.id;
+              const isHighlighted =
+                selectedAspect === 'ALL' || selectedAspect === row.id;
               const fieldedPct =
                 row.memberCount > 0
                   ? Math.round((row.playersFielded / row.memberCount) * 100)
                   : 0;
               return (
-                <tr key={row.id} className={isHighlighted ? 'bg-slate-800/40' : ''}>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
+                <tr
+                  key={row.id}
+                  className={`transition-opacity duration-300 ${
+                    selectedAspect !== 'ALL' && isHighlighted ? 'bg-slate-800/45' : ''
+                  } ${isHighlighted ? 'opacity-100' : 'opacity-45'}`}
+                >
+                  <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${row.meta.badgeBg} ${row.meta.badgeText} ${row.meta.border}`}
                     >
@@ -150,43 +156,43 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                       {row.meta.name}
                     </span>
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-slate-200 whitespace-nowrap">
                     {row.memberCount}
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-200 whitespace-nowrap">
+                  <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-slate-200 whitespace-nowrap">
                     {row.playersFielded}{' '}
                     <span className="text-slate-500">({fieldedPct}%)</span>
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono font-semibold text-amber-300 whitespace-nowrap">
+                  <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-semibold text-amber-300 whitespace-nowrap">
                     {formatNumber(row.totalTroops)}
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-slate-300 whitespace-nowrap">
+                  <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-slate-300 whitespace-nowrap">
                     {formatNumber(Math.round(row.avgTroopsPerPlayer))}
                   </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-rose-300 whitespace-nowrap">
+                  <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-rose-300 whitespace-nowrap">
                     {formatNumber(row.altarBar)} / 1,500
                   </td>
                 </tr>
               );
             })}
             <tr className="bg-slate-950/70 text-slate-400 font-medium border-t border-slate-700/80">
-              <td className="py-2.5 px-4 text-[11px] uppercase tracking-wider whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-[11px] uppercase tracking-wider whitespace-nowrap">
                 AVG / ASPECT
               </td>
-              <td className="py-2.5 px-4 text-right font-mono whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
                 {averages.members}
               </td>
-              <td className="py-2.5 px-4 text-right font-mono whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
                 {averages.fielded}{' '}
                 <span className="text-slate-500">({averages.fieldedPct}%)</span>
               </td>
-              <td className="py-2.5 px-4 text-right font-mono whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
                 {formatNumber(averages.troops)}
               </td>
-              <td className="py-2.5 px-4 text-right font-mono whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
                 {formatNumber(averages.troopsPerPlayer)}
               </td>
-              <td className="py-2.5 px-4 text-right font-mono whitespace-nowrap">
+              <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
                 {formatNumber(averages.altar)} / 1,500
               </td>
             </tr>

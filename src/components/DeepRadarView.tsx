@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { AspectId, FrontierDashboardData, NormalizedRealm } from '../types/frontier';
 import type { PlayerProfileMap } from '../utils/identity';
+import { AspectFilterBar } from './common/AspectFilterBar';
 import { DeepArmiesList } from './deep/DeepArmiesList';
 import { DeepRingAccordion } from './deep/DeepRingAccordion';
 import { DeepSummaryBar } from './deep/DeepSummaryBar';
@@ -32,7 +33,12 @@ export const DeepRadarView: React.FC<DeepRadarViewProps> = ({
   }, [data.realms]);
 
   return (
-    <div className="space-y-6 text-left">
+    <div className="space-y-5 sm:space-y-6 text-left">
+      <AspectFilterBar
+        selectedAspect={selectedAspect}
+        onSelectAspect={setSelectedAspect}
+      />
+
       <DeepSummaryBar
         selectedAspect={selectedAspect}
         onSelectAspect={setSelectedAspect}

@@ -62,6 +62,28 @@ async function fetchMultiPageHistory(
   return allItems;
 }
 
+async function fetchAllRealmCreations(
+  gameId: number,
+  forceRefresh: boolean
+): Promise<RawHistoryItem[]> {
+  const allItems: RawHistoryItem[] = [];
+  const PAGE_SIZE = 500;
+
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const res = await fetchCachedJson<{ total?: number; items?: RawHistoryItem[] }>(
+      `${HERALD_BASE}/games/${gameId}/history?model=StoryEvent&story=RealmCreatedStory&limit=${PAGE_SIZE}&offset=${offset}`,
+      forceRefresh
+    );
+    const items = res.items ?? [];
+    allItems.push(...items);
+
+    if (items.length < PAGE_SIZE) break;
+    if (typeof res.total === 'number' && offset + items.length >= res.total) break;
+  }
+
+  return allItems;
+}
+
 async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDashboardData> {
   const dir = await fetchCachedJson<{
     confirmed_block: number;
@@ -86,6 +108,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     'DeepArmy',
     'DeepTick',
     'ExplorerTroops',
+    'ArmySlot',
     'ArmyProgress',
     'ArmyDay',
     'WorldBane',
@@ -94,12 +117,13 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     'AltarBar',
   ].join(',');
 
-  const [snapshotRes, rawHistoryItems] = await Promise.all([
+  const [snapshotRes, rawHistoryItems, realmCreatedItems] = await Promise.all([
     fetchCachedJson<{
       confirmed_block: number;
       models: Array<{ model: string; rows: Array<{ key: string; value: Record<string, any> }> }>;
     }>(`${HERALD_BASE}/games/${gid}/snapshot?models=${modelsParam}`, forceRefresh),
     fetchMultiPageHistory(gid, forceRefresh),
+    fetchAllRealmCreations(gid, forceRefresh),
   ]);
 
   const memberByRealmHex = new Map<
@@ -143,15 +167,27 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     modelMap.set(entry.model, entry.rows ?? []);
   }
 
+  // Merge timestamps from recent shard history + all RealmCreatedStory events
   const lastActiveByWallet = new Map<string, number>();
-  for (const item of rawHistoryItems) {
-    const v = item.value ?? {};
-    const wallet = (v.owner ?? '').toLowerCase();
-    const ts = Number(parseBigIntSafe(v.timestamp));
+  const recordWalletActivity = (walletRaw: unknown, tsRaw: unknown) => {
+    const wallet = typeof walletRaw === 'string' ? walletRaw.toLowerCase() : '';
+    const safeTsRaw =
+      typeof tsRaw === 'string' || typeof tsRaw === 'number' ? tsRaw : undefined;
+    const ts = Number(parseBigIntSafe(safeTsRaw));
     if (wallet && wallet !== '0x0' && ts > 0) {
       const prev = lastActiveByWallet.get(wallet) ?? 0;
       if (ts > prev) lastActiveByWallet.set(wallet, ts);
     }
+  };
+
+  for (const item of rawHistoryItems) {
+    const v = item.value ?? {};
+    recordWalletActivity(v.owner, v.timestamp);
+  }
+
+  for (const item of realmCreatedItems) {
+    const v = item.value ?? {};
+    recordWalletActivity(v.owner, v.timestamp);
   }
 
   const aspectByRealmHex = new Map<string, AspectId>();
@@ -198,6 +234,19 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
     realms.push(realmObj);
     realmLookup.set(entityHex, realmObj);
+  }
+
+  // Merge ArmySlot stamina settlement timestamps onto parent Realms
+  for (const row of modelMap.get('ArmySlot') ?? []) {
+    const v = row.value ?? {};
+    const realmHex = normalizeHexId(v.structure_id);
+    const realmObj = realmLookup.get(realmHex);
+    const settledAt = Number(parseBigIntSafe(v.stamina?.settled_at));
+    if (realmObj && settledAt > 0) {
+      if (!realmObj.lastActiveAt || settledAt > realmObj.lastActiveAt) {
+        realmObj.lastActiveAt = settledAt;
+      }
+    }
   }
 
   // Decode ArmyProgress (16-bit Oaths bitmask) and ArmyDay (active Game Day check)
@@ -251,20 +300,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     }
   }
 
-  // Track explorers acting on sub-surface Ethereal layers (coord.alt === true)
-  const etherealExplorerIds = new Set<string>();
-  for (const item of rawHistoryItems) {
-    const v = item.value ?? {};
-    if (item.model === 'BattleEvent' && v.coord?.alt === true && v.attacker_id) {
-      etherealExplorerIds.add(normalizeHexId(v.attacker_id));
-    } else if (item.model === 'StoryEvent' && v.story) {
-      const expReward = v.story.ExplorationReward;
-      if (expReward?.coord?.alt === true && expReward.explorer_id) {
-        etherealExplorerIds.add(normalizeHexId(expReward.explorer_id));
-      }
-    }
-  }
-
   const nowSec = Math.floor(Date.now() / 1000);
   const armies: NormalizedArmy[] = [];
   const armyByExplorerHex = new Map<string, NormalizedArmy>();
@@ -292,11 +327,11 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
     const rawTroops = parseScaled1e9(v.troops?.count);
     const lastTick = deepLastTickByExplorer.get(explorerHex);
-    const inDeepRaw = lastTick !== undefined;
+    const inDeep = lastTick !== undefined;
 
     // Subtract unsettled 2-minute Deep poison ticks for roaming Deep armies
     let effectiveTroops = rawTroops;
-    if (inDeepRaw && !guardInfo && lastTick !== undefined && paidTick > lastTick) {
+    if (inDeep && !guardInfo && lastTick !== undefined && paidTick > lastTick) {
       const unsettledTicks = Number(paidTick - lastTick);
       const drainPerTick = hasVitriol ? 100 : 200;
       effectiveTroops = Math.max(0, Number((rawTroops - unsettledTicks * drainPerTick).toFixed(2)));
@@ -307,7 +342,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       continue;
     }
 
-    const inDeep = inDeepRaw;
     if (inDeep && realmHex !== '0x0') {
       deepRealmIds.add(realmHex);
     }
@@ -339,7 +373,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       tier,
       troops: effectiveTroops,
       inDeep,
-      inEthereal: !inDeep && etherealExplorerIds.has(explorerHex),
       guardingSiteNumber: guardInfo?.siteNumber ?? null,
       guardSlot: guardInfo?.slot ?? null,
       battleCooldownEnd: Number(parseBigIntSafe(v.troops?.battle_cooldown_end)),
@@ -455,9 +488,35 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
   const altarBars: Record<AspectId, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const row of modelMap.get('AltarBar') ?? []) {
-    const asp = Number(parseBigIntSafe(row.value.aspect)) as AspectId;
+    const v = row.value ?? {};
+    const asp = Number(parseBigIntSafe(v.aspect)) as AspectId;
     if (asp >= 1 && asp <= 4) {
-      altarBars[asp] = Number(parseBigIntSafe(row.value.points ?? row.value.bar ?? row.value.value));
+      const explicitVal =
+        v.points ??
+        v.bar ??
+        v.value ??
+        v.height ??
+        v.amount ??
+        v.progress ??
+        v.score ??
+        v.altar_bar;
+
+      let rawBig = explicitVal !== undefined ? parseBigIntSafe(explicitVal) : 0n;
+      if (explicitVal === undefined) {
+        for (const [k, fieldVal] of Object.entries(v)) {
+          if (k === 'game_id' || k === 'aspect' || k === 'day' || k === 'entity_id') continue;
+          if (typeof fieldVal === 'string' || typeof fieldVal === 'number') {
+            const parsed = parseBigIntSafe(fieldVal);
+            if (parsed > 0n) {
+              rawBig = parsed;
+              break;
+            }
+          }
+        }
+      }
+
+      altarBars[asp] =
+        rawBig >= 1_000_000_000n ? parseScaled1e9(rawBig.toString()) : Number(rawBig);
     }
   }
 
