@@ -1,6 +1,6 @@
 export type AspectId = 1 | 2 | 3 | 4;
 
-export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar' |'battle-simulator';
+export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar';
 
 export interface AspectMeta {
   id: AspectId;
@@ -73,6 +73,7 @@ export interface NormalizedArmy {
   tier: string;
   troops: number;
   inDeep: boolean;
+  inEthereal: boolean;
   guardingSiteNumber: number | null;
   guardSlot: number | null; // 1-based slot (1..4) when guarding a Deep site
   battleCooldownEnd: number;
@@ -105,6 +106,12 @@ export interface DeepGuardSquad {
   exploreBoostPct: number;
 }
 
+export interface BeastGuardInfo {
+  slot: number;
+  combatMark: 'Melee' | 'Ranged';
+  troops: number;
+}
+
 export interface NormalizedDeepSite {
   entityId: string;
   siteNumber: number;
@@ -115,7 +122,9 @@ export interface NormalizedDeepSite {
   guardTroops: number;
   guardSlotsUsed: number;
   guards: DeepGuardSquad[];
+  beastGuards: BeastGuardInfo[];
   isBeastGuarded: boolean;
+  isUnoccupied: boolean;
 }
 
 export interface NormalizedHistoryEvent {
