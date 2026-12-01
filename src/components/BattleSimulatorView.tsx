@@ -209,7 +209,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     setAttBladePct(0);
     setAttWardPct(0);
     setAdjAllyTroops(0);
-    setDefMode('structure');
+    setDefMode('beast');
     setDefPlayerUnit('Knight');
     setDefBeastMark('Melee');
     setDefTroops(10000);
