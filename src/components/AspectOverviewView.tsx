@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { type LivePlayerState } from '../api/heraldClient';
+import React, { useMemo, useState } from 'react';
 import type { AspectId, FrontierDashboardData, NormalizedRealm } from '../types/frontier';
-import { ASPECT_META } from '../utils/parsers';
+import { ASPECT_META, normalizeTroopCategory } from '../utils/parsers';
 import type { PlayerProfileMap } from '../utils/identity';
 import { AspectChartsRow } from './aspect/AspectChartsRow';
 import { AspectComparisonTable } from './aspect/AspectComparisonTable';
@@ -22,7 +21,6 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
   onSelectPlayer,
 }) => {
   const [selectedAspect, setSelectedAspect] = useState<AspectId | 'ALL'>('ALL');
-  const [questStates, setQuestStates] = useState<Record<string, LivePlayerState | null>>({});
 
   const realms = data.realms ?? [];
   const armies = data.armies ?? [];
@@ -40,46 +38,44 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
 
   const isSimulated = data.game.name.includes('Simulated');
 
-  const loadQuestsForScope = useCallback(
-    async (scope: AspectId | 'ALL', _force = false) => {
-      const members =
-        scope === 'ALL' ? realms : realms.filter((r) => r.aspectId === scope);
-      if (members.length === 0) return;
+  // Resolve bulk QuestProgress + LaborGrant status per Realm without per-player API calls
+  const questStatusByRealmHex = useMemo(() => {
+    const map = new Map<
+      string,
+      { progress: number; target: number; isComplete: boolean; isLoaded: boolean }
+    >();
 
+    realms.forEach((m, idx) => {
       if (isSimulated) {
-        const simMap: Record<string, LivePlayerState | null> = {};
-        members.forEach((m, idx) => {
-          const target = m.level + 1;
-          const progress = idx % 3 === 0 ? target : idx % 3 === 1 ? Math.max(1, target - 1) : 0;
-          simMap[m.owner.toLowerCase()] = {
-            registered: true,
-            settled: true,
-            held_realm_id: m.realmId,
-            has_home_source: true,
-            taken_realm_ids: [m.realmId],
-            today_quest: {
-              quest_id: 2,
-              progress,
-              target,
-              labor: 1000 * Math.pow(2, m.level),
-            },
-            fragments: null,
-            ancient_seal: false,
-          };
+        const target = m.level + 1;
+        const progress = idx % 3 === 0 ? target : idx % 3 === 1 ? Math.max(1, target - 1) : 0;
+        map.set(m.entityId, {
+          progress,
+          target,
+          isComplete: progress >= target,
+          isLoaded: true,
         });
-        setQuestStates((prev) => ({ ...prev, ...simMap }));
         return;
       }
-    },
-    [realms, isSimulated]
-  );
 
-  // Automatically sync quest completion across all Aspects on World Bane days
-  useEffect(() => {
-    if (isBaneActiveToday) {
-      loadQuestsForScope(selectedAspect, false);
-    }
-  }, [selectedAspect, isBaneActiveToday, loadQuestsForScope]);
+      const target = m.level + 1;
+      const isComplete =
+        m.questCompletedLevel > 0 ||
+        m.questLaborGranted > 0 ||
+        m.questEssenceGranted > 0 ||
+        m.questProgress >= target;
+      const progress = isComplete ? Math.max(m.questProgress, target) : m.questProgress;
+
+      map.set(m.entityId, {
+        progress,
+        target,
+        isComplete,
+        isLoaded: true,
+      });
+    });
+
+    return map;
+  }, [realms, isSimulated]);
 
   const aspectBaneBreakdown: AspectBaneSummary[] = useMemo(() => {
     return ([1, 2, 3, 4] as AspectId[]).map((id) => {
@@ -87,16 +83,10 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       const priorActive = priorDayActivity[id] ?? 0;
       const target = Math.max(1, Math.ceil(priorActive * 0.25));
 
-      let loadedCount = 0;
       let completedCount = 0;
       for (const m of members) {
-        const key = m.owner.toLowerCase();
-        if (key in questStates) {
-          loadedCount += 1;
-          const q = questStates[key]?.today_quest;
-          if (q && q.progress >= q.target) {
-            completedCount += 1;
-          }
+        if (questStatusByRealmHex.get(m.entityId)?.isComplete) {
+          completedCount += 1;
         }
       }
 
@@ -106,10 +96,10 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
         completed: completedCount,
         target,
         priorActive,
-        loaded: loadedCount > 0,
+        loaded: members.length > 0,
       };
     });
-  }, [realms, priorDayActivity, questStates]);
+  }, [realms, priorDayActivity, questStatusByRealmHex]);
 
   const comparisonRows = useMemo(() => {
     return ([1, 2, 3, 4] as AspectId[]).map((id) => {
@@ -122,8 +112,9 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       let crossbows = 0;
       let scouts = 0;
       for (const a of aspectArmies) {
-        if (a.category === 'Knight') knights += a.troops;
-        else if (a.category === 'Crossbowman') crossbows += a.troops;
+        const cat = normalizeTroopCategory(a.category);
+        if (cat === 'Knight') knights += a.troops;
+        else if (cat === 'Archer') crossbows += a.troops;
         else scouts += a.troops;
       }
 
@@ -175,21 +166,29 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
           )
         : (priorDayActivity[selectedAspect] ?? 0);
 
-    const unitCounts: Record<string, number> = { Knight: 0, Crossbowman: 0, Scout: 0 };
+    const unitCounts: Record<string, number> = { Knight: 0, Archer: 0, Scout: 0 };
     for (const army of scopedArmies) {
-      unitCounts[army.category] = (unitCounts[army.category] ?? 0) + army.troops;
+      const cat = normalizeTroopCategory(army.category);
+      unitCounts[cat] = (unitCounts[cat] ?? 0) + army.troops;
     }
 
     const questRows = scopedRealms
       .map((realm) => {
-        const state = questStates[realm.owner.toLowerCase()];
-        const q = state?.today_quest ?? null;
-        const progress = q?.progress ?? 0;
-        const target = q?.target ?? realm.level + 1;
-        const isLoaded = realm.owner.toLowerCase() in questStates;
-        const isComplete = isLoaded && q !== null && progress >= target;
-        const pct = target > 0 ? Math.min(100, Math.round((progress / target) * 100)) : 0;
-        return { realm, progress, target, pct, isComplete, isLoaded };
+        const q = questStatusByRealmHex.get(realm.entityId) ?? {
+          progress: 0,
+          target: realm.level + 1,
+          isComplete: false,
+          isLoaded: true,
+        };
+        const pct = q.target > 0 ? Math.min(100, Math.round((q.progress / q.target) * 100)) : 0;
+        return {
+          realm,
+          progress: q.progress,
+          target: q.target,
+          pct,
+          isComplete: q.isComplete,
+          isLoaded: q.isLoaded,
+        };
       })
       .sort((a, b) => {
         if (a.isComplete !== b.isComplete) return a.isComplete ? -1 : 1;
@@ -220,7 +219,7 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       loadedCount: questRows.filter((r) => r.isLoaded).length,
       completedCount: questRows.filter((r) => r.isComplete).length,
     };
-  }, [realms, armies, priorDayActivity, selectedAspect, questStates]);
+  }, [realms, armies, priorDayActivity, selectedAspect, questStatusByRealmHex]);
 
   return (
     <div className="space-y-5 sm:space-y-6 text-left">

@@ -1,4 +1,10 @@
-export type PlayerUnitType = 'Knight' | 'Crossbowman' | 'Scout';
+import {
+  ANTIDOTE_BLEED_SAVED_PER_TIER,
+  DEEP_BASE_BLEED_PER_TICK,
+  VITRIOL_BLEED_SAVED_PER_TICK,
+} from './parsers';
+
+export type PlayerUnitType = 'Knight' | 'Archer' | 'Scout';
 export type SimUnitType = PlayerUnitType | 'BeastMelee' | 'BeastRanged';
 export type CombatMark = 'Melee' | 'Ranged';
 
@@ -69,21 +75,28 @@ export function oathsMaskToSimOaths(mask: number): SimCombatOaths {
 }
 
 export function getUnitMark(unit: SimUnitType): CombatMark {
-  if (unit === 'Crossbowman' || unit === 'BeastRanged') return 'Ranged';
+  if (unit === 'Archer' || unit === 'BeastRanged') return 'Ranged';
   return 'Melee';
 }
 
+/**
+ * Release 38 (Season 1) unit base damage multipliers:
+ * - Knights & PvE Beasts: 1.00x
+ * - Archers (formerly Crossbowmen): 0.85x (strikes first vs. Melee)
+ * - Scouts (raw enum Paladin): 0.70x
+ */
 export function getUnitBaseDamageMultiplier(unit: SimUnitType): number {
-  if (unit === 'Crossbowman' || unit === 'Scout') return 0.75;
-  return 1.0; // Knight, BeastMelee, BeastRanged
+  if (unit === 'Archer') return 0.85;
+  if (unit === 'Scout') return 0.70;
+  return 1.0;
 }
 
 export function getUnitDisplayName(unit: SimUnitType): string {
   switch (unit) {
     case 'Knight':
       return 'Knights';
-    case 'Crossbowman':
-      return 'Crossbowmen';
+    case 'Archer':
+      return 'Archers';
     case 'Scout':
       return 'Scouts';
     case 'BeastMelee':
@@ -91,6 +104,20 @@ export function getUnitDisplayName(unit: SimUnitType): string {
     case 'BeastRanged':
       return 'Ranged Beast';
   }
+}
+
+/**
+ * Computes net Deep poison attrition per 2-minute tick:
+ * 200 base - 50 (Vitriol Oath) - 10 * Antidote relic tier.
+ */
+export function calcDeepBleedPerTick(params: {
+  hasVitriol?: boolean;
+  antidoteTier?: number;
+}): number {
+  const vitriolSaved = params.hasVitriol ? VITRIOL_BLEED_SAVED_PER_TICK : 0;
+  const antidoteSaved =
+    Math.max(0, Math.floor(params.antidoteTier ?? 0)) * ANTIDOTE_BLEED_SAVED_PER_TIER;
+  return Math.max(0, DEEP_BASE_BLEED_PER_TICK - vitriolSaved - antidoteSaved);
 }
 
 function calcStrikeDamage(params: {
@@ -112,7 +139,7 @@ function calcStrikeDamage(params: {
   const baseDamage =
     (2 * params.strikerTroops) / Math.pow(params.combinedTroops, 0.2);
 
-  // 1. Troop kind multiplier (Knights & Beasts = 1.0, Crossbows & Scouts = 0.75)
+  // 1. Troop kind multiplier (Knights & Beasts = 1.00, Archers = 0.85, Scouts = 0.70)
   const unitMult = getUnitBaseDamageMultiplier(params.strikerUnit);
 
   // 2. Offensive modifiers (Blade relic + Power Oath + Blood Moon if PvE beast)
@@ -124,9 +151,9 @@ function calcStrikeDamage(params: {
     params.twinsBonusDamage;
 
   // 3. Defensive modifiers
-  // Knights guarding a Deep site take 25% less damage (wild beasts never get this)
+  // Release 38: Knights guarding a Deep site take 90% damage (-10% reduction; wild beasts never get this)
   const deepKnightGuardMult =
-    params.targetIsDeepGuard && params.targetUnit === 'Knight' ? 0.75 : 1.0;
+    params.targetIsDeepGuard && params.targetUnit === 'Knight' ? 0.90 : 1.0;
   const wardMult = Math.max(0.1, 1 - Math.max(0, params.targetWardPct) / 100);
   const giantsMult = params.targetOaths.giants ? 0.85 : 1.0;
   const protectionMult =
@@ -154,7 +181,7 @@ export function simulateBattle(
       ? defender.unit === 'BeastRanged'
         ? 'BeastRanged'
         : 'BeastMelee'
-      : defender.unit === 'Crossbowman' || defender.unit === 'Scout'
+      : defender.unit === 'Archer' || defender.unit === 'Scout'
         ? defender.unit
         : 'Knight';
 

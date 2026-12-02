@@ -6,6 +6,7 @@ import type {
 import {
   formatNumber,
   normalizeHexId,
+  normalizeTroopCategory,
   parseBigIntSafe,
   parseScaled1e9,
   parseSignedCoord32,
@@ -46,11 +47,6 @@ function formatResourceName(rawType: string | number | undefined): string {
   if (rawType === undefined || rawType === null) return 'resources';
   const id = Number(parseBigIntSafe(rawType));
   return RESOURCE_NAMES[id] ?? 'resources';
-}
-
-export function normalizeTroopCategory(raw: string | undefined): string {
-  if (!raw) return 'Knight';
-  return raw === 'Paladin' ? 'Scout' : raw;
 }
 
 export interface ParseLookups {
@@ -287,3 +283,5 @@ export async function fetchPlayerHistory(
     exploredTileCount: Math.floor(explorationRewardRows / 2),
   };
 }
+
+export { normalizeTroopCategory };

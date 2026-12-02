@@ -2,7 +2,16 @@ import type { ArmyOathInfo, AspectId, AspectMeta } from '../types/frontier';
 
 export const SCALE_1E9 = 1_000_000_000n;
 
-export const VITRIOL_OATH_BIT = 13; // 0x2000 — halves Deep poison attrition (200 -> 100/tick)
+// Release 38 (Season 1) canonical constants
+export const VITRIOL_OATH_BIT = 13; // 0x2000 — saves 50 troops/tick in The Deep (200 -> 150/tick)
+export const DEEP_BASE_BLEED_PER_TICK = 200;
+export const VITRIOL_BLEED_SAVED_PER_TICK = 50;
+export const ANTIDOTE_BLEED_SAVED_PER_TIER = 10;
+export const BANE_BAR_THRESHOLD = 1000;
+export const BASE_MAX_STAMINA = 180;
+export const LOGISTICS_STAMINA_PER_RANK = 30;
+export const MAX_STAMINA_CAP = 330;
+export const TITANS_OATH_STAMINA_BONUS = 60; // 390 max stamina with Titans Oath
 
 export const OATH_CATALOG: ArmyOathInfo[] = [
   { bit: 0, name: 'Giants', aspectName: 'Prowess', effect: '-15% battle damage taken' },
@@ -18,10 +27,22 @@ export const OATH_CATALOG: ArmyOathInfo[] = [
   { bit: 10, name: 'Protection', aspectName: 'Luminary', effect: '-25% damage taken guarding' },
   { bit: 11, name: 'Power', aspectName: 'Prowess', effect: '+20% battle damage dealt' },
   { bit: 12, name: 'Titans', aspectName: 'Prowess', effect: '+60 max & current stamina' },
-  { bit: 13, name: 'Vitriol', aspectName: 'Havoc', effect: '200 → 100 Deep poison drain' },
+  { bit: 13, name: 'Vitriol', aspectName: 'Havoc', effect: '200 → 150 Deep poison drain' },
   { bit: 14, name: 'Anger', aspectName: 'Havoc', effect: '30 → 20 attack stamina' },
-  { bit: 15, name: 'Enlightenment', aspectName: 'Luminary', effect: '+33% stamina recovery' },
+  { bit: 15, name: 'Enlightenment', aspectName: 'Luminary', effect: '+50% stamina recovery' },
 ];
+
+/**
+ * Normalizes legacy/raw Dojo troop enum strings into Release 38 display names:
+ * - "Crossbowman" / "Archer" -> "Archer"
+ * - "Paladin" / "Scout" -> "Scout"
+ */
+export function normalizeTroopCategory(raw: string | undefined): string {
+  if (!raw) return 'Knight';
+  if (raw === 'Crossbowman' || raw === 'Archer') return 'Archer';
+  if (raw === 'Paladin' || raw === 'Scout') return 'Scout';
+  return raw;
+}
 
 export function decodeArmyOaths(rawOaths: string | number | bigint | null | undefined): {
   mask: number;

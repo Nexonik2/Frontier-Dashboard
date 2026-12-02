@@ -1,6 +1,6 @@
 export type AspectId = 1 | 2 | 3 | 4;
 
-export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar';
+export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar' | 'battle-simulator';
 
 export interface AspectMeta {
   id: AspectId;
@@ -37,6 +37,8 @@ export interface GameSummary {
     season_days: number;
     heights: Record<string, number>;
     triumph_percents: Record<string, number>;
+    altars?: Record<string, number>;
+    altar_threshold?: number;
   };
   clock: {
     start_settling_at: number;
@@ -61,6 +63,12 @@ export interface NormalizedRealm {
   glory: number;
   aspectRank: number | null;
   lastActiveAt: number | null;
+  hasAncientSeal: boolean;
+  hasQuestBoost: boolean;
+  questProgress: number;
+  questCompletedLevel: number;
+  questLaborGranted: number;
+  questEssenceGranted: number;
 }
 
 export interface NormalizedArmy {
@@ -69,7 +77,7 @@ export interface NormalizedArmy {
   realmId: number;
   ownerWallet: string;
   aspectId: AspectId;
-  category: 'Knight' | 'Crossbowman' | 'Scout' | string;
+  category: 'Knight' | 'Archer' | 'Scout' | string;
   tier: string;
   troops: number;
   inDeep: boolean;
@@ -79,6 +87,7 @@ export interface NormalizedArmy {
   battleCooldownEnd: number;
   oathsMask: number;
   oaths: ArmyOathInfo[];
+  antidoteTier?: number; // 0 when unequipped; saves 10 * tier troops/tick in The Deep
   hasDamageBoost: boolean;
   hasDefenseBoost: boolean;
   hasStaminaBoost: boolean;
@@ -90,7 +99,7 @@ export interface NormalizedArmy {
 
 export interface DeepGuardSquad {
   explorerId: string;
-  slot: number; // 1-based slot (1..4)
+  slot: number; // 1-based slot (1..4 on Archives/Altars, 1 on Cores/Mines)
   realmEntityId: string;
   realmId: number;
   ownerWallet: string;
@@ -100,6 +109,7 @@ export interface DeepGuardSquad {
   troops: number;
   oathsMask: number;
   oaths: ArmyOathInfo[];
+  antidoteTier?: number;
   damageBoostPct: number;
   defenseBoostPct: number;
   staminaBoostPct: number;
@@ -115,7 +125,9 @@ export interface BeastGuardInfo {
 export interface NormalizedDeepSite {
   entityId: string;
   siteNumber: number;
-  ring: 1 | 2 | 3 | 4;
+  ring: number;
+  isHeart?: boolean; // True for the central Archive (+2 Height & +2 Glory/tick)
+  maxGuardSlots?: number; // 4 for Archives & Bane Altars; 1 solo slot for Cores & Mines
   kindCode: number;
   kindName: 'Hyperstructure Archive' | 'Bane Altar' | 'Essence Core' | 'Ethereal Mine';
   controllingAspect: AspectId | null;
@@ -145,6 +157,7 @@ export interface FrontierDashboardData {
   armies: NormalizedArmy[];
   deepSites: NormalizedDeepSite[];
   deepRealmsCount: number;
+  deepSiteExpansions: Array<{ day: number; size: number; points: number[] }>;
   recentEvents: NormalizedHistoryEvent[];
   worldBaneKind: number;
   teamBaneAspects: AspectId[];

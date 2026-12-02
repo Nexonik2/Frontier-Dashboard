@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { AspectId, AspectMeta } from '../../types/frontier';
-import { formatNumber } from '../../utils/parsers';
+import { BANE_BAR_THRESHOLD, formatNumber } from '../../utils/parsers';
 
 export interface AspectComparisonRow {
   id: AspectId;
@@ -170,7 +170,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                     {formatNumber(Math.round(row.avgTroopsPerPlayer))}
                   </td>
                   <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-rose-300 whitespace-nowrap">
-                    {formatNumber(row.altarBar)} / 1,500
+                    {formatNumber(row.altarBar)} / {formatNumber(BANE_BAR_THRESHOLD)}
                   </td>
                 </tr>
               );
@@ -193,7 +193,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                 {formatNumber(averages.troopsPerPlayer)}
               </td>
               <td className="py-2.5 px-3 sm:px-4 text-right font-mono whitespace-nowrap">
-                {formatNumber(averages.altar)} / 1,500
+                {formatNumber(averages.altar)} / {formatNumber(BANE_BAR_THRESHOLD)}
               </td>
             </tr>
           </tbody>

@@ -35,14 +35,15 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
 }) => {
   const activeMeta = selectedAspect === 'ALL' ? null : ASPECT_META[selectedAspect];
 
+  const archerCount = (unitCounts.Archer ?? 0) + (unitCounts.Crossbowman ?? 0);
   const scopedTotalTroops =
-    (unitCounts.Knight ?? 0) + (unitCounts.Crossbowman ?? 0) + (unitCounts.Scout ?? 0);
+    (unitCounts.Knight ?? 0) + archerCount + (unitCounts.Scout ?? 0);
 
   const unitRows = [
     { label: 'Knights', count: unitCounts.Knight ?? 0, bar: 'bg-amber-400', text: 'text-amber-300' },
     {
-      label: 'Crossbowmen',
-      count: unitCounts.Crossbowman ?? 0,
+      label: 'Archers',
+      count: archerCount,
       bar: 'bg-sky-400',
       text: 'text-sky-300',
     },

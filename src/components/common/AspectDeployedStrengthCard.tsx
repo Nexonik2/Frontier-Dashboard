@@ -57,7 +57,7 @@ export const AspectDeployedStrengthCard: React.FC<AspectDeployedStrengthCardProp
               <span className="h-2 w-2 rounded-xs bg-amber-400" /> Knights
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-xs bg-sky-400" /> Crossbowmen
+              <span className="h-2 w-2 rounded-xs bg-sky-400" /> Archers
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-xs bg-emerald-400" /> Scouts
@@ -101,7 +101,7 @@ export const AspectDeployedStrengthCard: React.FC<AspectDeployedStrengthCardProp
 
           const knightPct =
             row.totalTroops > 0 ? (row.knights / row.totalTroops) * 100 : 0;
-          const xbowPct =
+          const archerPct =
             row.totalTroops > 0 ? (row.crossbows / row.totalTroops) * 100 : 0;
           const scoutPct =
             row.totalTroops > 0 ? (row.scouts / row.totalTroops) * 100 : 0;
@@ -130,7 +130,7 @@ export const AspectDeployedStrengthCard: React.FC<AspectDeployedStrengthCardProp
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="h-2 w-2 rounded-full bg-sky-400" />
-                      {Math.round(xbowPct)}%
+                      {Math.round(archerPct)}%
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -149,11 +149,11 @@ export const AspectDeployedStrengthCard: React.FC<AspectDeployedStrengthCardProp
                   {strengthMode === 'relative' && knightPct >= 14 && `${Math.round(knightPct)}%`}
                 </div>
                 <div
-                  style={{ width: `${(xbowPct / 100) * barScale}%` }}
+                  style={{ width: `${(archerPct / 100) * barScale}%` }}
                   className="h-full bg-sky-400 transition-all duration-500 flex items-center justify-center text-[9px] font-mono font-bold text-slate-950 overflow-hidden"
-                  title={`Crossbowmen: ${formatNumber(row.crossbows)} (${Math.round(xbowPct)}%)`}
+                  title={`Archers: ${formatNumber(row.crossbows)} (${Math.round(archerPct)}%)`}
                 >
-                  {strengthMode === 'relative' && xbowPct >= 14 && `${Math.round(xbowPct)}%`}
+                  {strengthMode === 'relative' && archerPct >= 14 && `${Math.round(archerPct)}%`}
                 </div>
                 <div
                   style={{ width: `${(scoutPct / 100) * barScale}%` }}

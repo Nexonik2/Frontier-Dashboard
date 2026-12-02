@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Swords } from 'lucide-react';
 import type { AspectId, NormalizedArmy, NormalizedDeepSite } from '../../types/frontier';
-import { ASPECT_META } from '../../utils/parsers';
+import { ASPECT_META, normalizeTroopCategory } from '../../utils/parsers';
 import {
   AspectDeployedStrengthCard,
   type AspectStrengthRow,
@@ -35,8 +35,9 @@ export const DeepSummaryBar: React.FC<DeepSummaryBarProps> = ({
       let crossbows = 0;
       let scouts = 0;
       for (const a of armies) {
-        if (a.category === 'Knight') knights += a.troops;
-        else if (a.category === 'Crossbowman') crossbows += a.troops;
+        const cat = normalizeTroopCategory(a.category);
+        if (cat === 'Knight') knights += a.troops;
+        else if (cat === 'Archer') crossbows += a.troops;
         else scouts += a.troops;
       }
 
@@ -64,32 +65,28 @@ export const DeepSummaryBar: React.FC<DeepSummaryBarProps> = ({
 
   const maxDeepTroops = strengthRankedRows[0]?.totalTroops ?? 0;
   const maxDeepArmies = armiesRankedRows[0]?.armyCount ?? 0;
-
-  // Dynamic Archive payout rate: 1 open = 6, 2 open = 3, 3+ open = 2
-  const ringThreshold: Record<1 | 2 | 3 | 4, number> = { 1: 0, 2: 50, 3: 100, 4: 150 };
-  const openArchives = deepSites.filter(
-    (s) => s.kindName === 'Hyperstructure Archive' && deepRealmsCount >= ringThreshold[s.ring]
-  ).length;
-  const archiveTickRate = openArchives <= 1 ? 6 : openArchives === 2 ? 3 : 2;
+  const activeSitesCount = deepSites.length > 0 ? deepSites.length : 13;
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      {/* Ring Progress & Archive Payout Bar */}
+      {/* Deep Expansion & Archive Payout Bar */}
       <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-2.5 text-xs">
         <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 inline-flex items-center justify-between sm:justify-start gap-1.5">
           <span>
             Active Deep Realms:{' '}
             <strong className="font-mono text-slate-100">{deepRealmsCount}</strong>
+            <span className="text-slate-500"> · {activeSitesCount} Sites</span>
           </span>
           <InfoPopover
-            title="Active Deep Realms & Ring Unlocks"
+            title="Active Deep Realms & Hex Expansion"
             align="left"
-            description="Unique player Realms with at least one surviving army currently deployed in The Deep today. Outer rings unlock server-wide as this count reaches 0 (Ring 1), 50 (Ring 2), 100 (Ring 3), and 150 (Ring 4)."
+            description="Unique player Realms with at least one surviving army currently deployed in The Deep today. The Deep opens with 13 sites around the Heart and expands permanently to 25 sites the day after 100 Realms enter in one day, and 43 sites the day after 200 Realms enter."
           />
         </div>
 
         <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200">
-          Archive Rate: <strong>+{archiveTickRate} Height &amp; Glory</strong> / 2m tick
+          Archives: <strong>+2 Height &amp; Glory</strong> (Heart) ·{' '}
+          <strong>+1</strong> (Outer) / 2m tick
         </div>
       </div>
 

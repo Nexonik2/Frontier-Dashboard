@@ -9,7 +9,11 @@ import {
 } from 'lucide-react';
 import type { FrontierDashboardData } from '../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
-import { ASPECT_META, formatNumber } from '../utils/parsers';
+import {
+  ASPECT_META,
+  formatNumber,
+  normalizeTroopCategory,
+} from '../utils/parsers';
 import {
   DEFAULT_SIM_OATHS,
   getUnitDisplayName,
@@ -29,7 +33,7 @@ interface BattleSimulatorViewProps {
 
 const PLAYER_UNITS: Array<{ unit: PlayerUnitType; label: string; mark: 'Melee' | 'Ranged' }> = [
   { unit: 'Knight', label: 'Knights', mark: 'Melee' },
-  { unit: 'Crossbowman', label: 'Crossbowmen', mark: 'Ranged' },
+  { unit: 'Archer', label: 'Archers', mark: 'Ranged' },
   { unit: 'Scout', label: 'Scouts', mark: 'Melee' },
 ];
 
@@ -58,7 +62,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
   profiles,
 }) => {
   // Attacker state
-  const [attUnit, setAttUnit] = useState<PlayerUnitType>('Crossbowman');
+  const [attUnit, setAttUnit] = useState<PlayerUnitType>('Archer');
   const [attTroops, setAttTroops] = useState<number>(15000);
   const [attOaths, setAttOaths] = useState<SimCombatOaths>({ ...DEFAULT_SIM_OATHS });
   const [attBladePct, setAttBladePct] = useState<number>(0);
@@ -126,9 +130,10 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           : `Realm #${g.realmId}`;
         const aspectMeta = ASPECT_META[g.aspectId];
         const isFront = idx === 0;
+        const unitLabel = normalizeTroopCategory(g.category);
         options.push({
           key: `guard:${g.explorerId}`,
-          label: `#${site.siteNumber} ${site.kindName} · ${ownerName} (${aspectMeta.name}) · ${g.category} (${formatNumber(g.troops)})${isFront ? ' [Front Guard]' : ''}`,
+          label: `#${site.siteNumber} ${site.kindName} · ${ownerName} (${aspectMeta.name}) · ${unitLabel} (${formatNumber(g.troops)})${isFront ? ' [Front Guard]' : ''}`,
           guard: g,
         });
       });
@@ -143,10 +148,11 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     const army = data.armies.find((a) => a.explorerId === explorerId);
     if (!army) return;
 
+    const normCat = normalizeTroopCategory(army.category);
     const unit: PlayerUnitType =
-      army.category === 'Crossbowman'
-        ? 'Crossbowman'
-        : army.category === 'Scout'
+      normCat === 'Archer'
+        ? 'Archer'
+        : normCat === 'Scout'
           ? 'Scout'
           : 'Knight';
 
@@ -165,10 +171,11 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
       const match = liveDeepGuardOptions.find((o) => o.key === key);
       if (!match) return;
       const g = match.guard;
+      const normCat = normalizeTroopCategory(g.category);
       const unit: PlayerUnitType =
-        g.category === 'Crossbowman'
-          ? 'Crossbowman'
-          : g.category === 'Scout'
+        normCat === 'Archer'
+          ? 'Archer'
+          : normCat === 'Scout'
             ? 'Scout'
             : 'Knight';
 
@@ -203,7 +210,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
   const handleReset = () => {
     setSelectedLiveArmyId('');
     setSelectedLiveTargetKey('');
-    setAttUnit('Crossbowman');
+    setAttUnit('Archer');
     setAttTroops(15000);
     setAttOaths({ ...DEFAULT_SIM_OATHS });
     setAttBladePct(0);
@@ -288,7 +295,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           <InfoPopover
             title="Combat Rules & Multipliers"
             align="left"
-            description="Base swing damage is round(2 × troops ÷ (both sides)^0.2). Knights deal 100% damage and take 25% less damage when guarding a Deep site. Crossbowmen & Scouts deal 75% damage; Crossbowmen (Ranged) strike first against Melee defenders."
+            description="Base swing damage is round(2 × troops ÷ (both sides)^0.2). Knights deal 100% damage and take 10% less damage when guarding a Deep site (Protection Oath adds -25%). Archers deal 85% damage (Ranged, striking first vs. Melee); Scouts deal 70% damage."
           />
         </div>
 
@@ -324,9 +331,10 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   ? formatPlayerIdentity(parent, profiles).primaryName
                   : `Realm #${a.realmId}`;
                 const meta = ASPECT_META[a.aspectId];
+                const unitLabel = normalizeTroopCategory(a.category);
                 return (
                   <option key={a.explorerId} value={a.explorerId}>
-                    {ownerName} ({meta.name}) · {a.category} ({formatNumber(a.troops)})
+                    {ownerName} ({meta.name}) · {unitLabel} ({formatNumber(a.troops)})
                   </option>
                 );
               })}
@@ -429,7 +437,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                     className="w-full px-2.5 py-1 rounded bg-slate-950 border border-slate-800 text-xs text-slate-100"
                   >
                     <option value="Knight">Knights</option>
-                    <option value="Crossbowman">Crossbowmen</option>
+                    <option value="Archer">Archers</option>
                     <option value="Scout">Scouts</option>
                   </select>
                 </div>
@@ -558,7 +566,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   </label>
                   {defPlayerUnit === 'Knight' && (
                     <span className="text-[10px] text-amber-300 font-medium truncate">
-                      -25% guard DMG
+                      -10% guard DMG
                     </span>
                   )}
                 </div>

@@ -35,7 +35,11 @@ const TRIUMPH_STAGES = [
   { height: '4,000', name: 'Second Wind', perk: '2× stamina regeneration speed' },
   { height: '6,000', name: 'Pale Moon', perk: 'PvE beasts reduced to 50% strength' },
   { height: '8,000', name: 'Spoils', perk: '2× loot from cleared sites' },
-  { height: '10,000', name: 'Victory', perk: 'Ends the season & claims 100,000 LORDS bonus' },
+  {
+    height: '10,000',
+    name: 'Victory',
+    perk: 'Ends season & splits 100,000 LORDS bonus if tied on same tick',
+  },
 ];
 
 export const WarRoomView: React.FC<WarRoomViewProps> = ({
@@ -96,17 +100,20 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
     });
 
     const totalMembers = list.reduce((sum, item) => sum + item.members, 0);
-    const sortedByHeight = [...list].sort((a, b) => b.height - a.height);
-    const leaderId = sortedByHeight[0]?.height > 0 ? sortedByHeight[0].id : null;
+    const maxHeight = list.reduce((max, item) => Math.max(max, item.height), 0);
+    const leaders = maxHeight > 0 ? list.filter((item) => item.height === maxHeight) : [];
+    const leaderIds = new Set(leaders.map((l) => l.id));
+    const finishBonusPerLeader = leaders.length > 0 ? 100_000 / leaders.length : 0;
 
     return list.map((item) => {
       const buildLords = Math.min(100_000, item.height * 10);
-      const finishBonus = item.id === leaderId ? 100_000 : 0;
+      const isLeader = leaderIds.has(item.id);
+      const finishBonus = isLeader ? finishBonusPerLeader : 0;
       const memberSharePct = totalMembers > 0 ? (item.members / totalMembers) * 100 : 25;
       return {
         ...item,
         memberSharePct,
-        isLeader: item.id === leaderId,
+        isLeader,
         projectedLordsPool: buildLords + finishBonus,
       };
     });
@@ -331,7 +338,7 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
           </h2>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-            {/* Color-Matched Aspect Filter (horizontally swipeable on 320px) */}
+            {/* Color-Matched Aspect Filter */}
             <div className="flex items-center rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs gap-1 overflow-x-auto no-scrollbar max-w-full">
               <button
                 onClick={() => setAspectFilter('ALL')}

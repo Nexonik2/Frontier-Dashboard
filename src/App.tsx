@@ -34,7 +34,11 @@ export function App() {
         setProfiles(resolved);
       });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to fetch Herald shard data');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No Season 1 game is currently live on the shard.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -55,37 +59,44 @@ export function App() {
     };
   }, [loadData]);
 
+  const isPreSeason = liveData !== null && liveData.game.status !== 'Live';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {liveData && (
-        <HeaderBar
-          activeTab={activeTab}
-          lastFetchedAt={liveData.fetchedAt}
-          isLoading={isLoading}
-          sseConnected={sseConnected}
-          onSelectTab={setActiveTab}
-        />
-      )}
+      <HeaderBar
+        activeTab={activeTab}
+        lastFetchedAt={liveData?.fetchedAt ?? Date.now()}
+        isLoading={isLoading}
+        sseConnected={sseConnected}
+        onSelectTab={setActiveTab}
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 flex-1 min-w-0">
         {errorMsg && (
-          <div className="mb-4 p-3.5 sm:p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="mb-4 p-3.5 sm:p-4 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <span>{errorMsg}</span>
             <button
               onClick={() => loadData(true)}
-              className="px-3 py-1.5 rounded-lg bg-rose-500/30 text-white font-medium cursor-pointer self-start sm:self-auto shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 font-medium cursor-pointer self-start sm:self-auto shrink-0"
             >
               Retry
             </button>
           </div>
         )}
 
-        {!liveData ? (
+        {isPreSeason && (
+          <div className="mb-4 p-3.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-xs text-sky-200">
+            Season 1 (Release 38) is currently in pre-season standby ({liveData.game.name} ·{' '}
+            {liveData.game.status}). Live shard telemetry will populate automatically once the season starts.
+          </div>
+        )}
+
+        {!liveData && !errorMsg ? (
           <div className="py-24 text-center text-sm text-slate-400">
             Loading Realms: Frontier shard telemetry…
           </div>
-        ) : (
+        ) : liveData ? (
           <>
             {activeTab !== 'battle-simulator' && (
               <SeasonStatusBar
@@ -125,7 +136,7 @@ export function App() {
               />
             )}
           </>
-        )}
+        ) : null}
       </main>
 
       {/* Slide-Over Player & Realm Inspector */}

@@ -22,7 +22,13 @@ import type {
   NormalizedRealm,
 } from '../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
-import { ASPECT_META, formatNumber, formatRelativeTime, formatFullTimestamp } from '../utils/parsers';
+import {
+  ASPECT_META,
+  formatFullTimestamp,
+  formatNumber,
+  formatRelativeTime,
+  normalizeTroopCategory,
+} from '../utils/parsers';
 
 interface PlayerInspectDrawerProps {
   realm: NormalizedRealm | null;
@@ -36,10 +42,11 @@ type ActionCategory = 'BATTLE' | 'EXPLORE' | 'TROOPS' | 'REALM';
 const ALL_CATEGORIES: ActionCategory[] = ['BATTLE', 'EXPLORE', 'TROOPS', 'REALM'];
 
 function formatPluralUnit(category: string): string {
-  if (category === 'Knight') return 'Knights';
-  if (category === 'Crossbowman') return 'Crossbowmen';
-  if (category === 'Scout') return 'Scouts';
-  return `${category}s`;
+  const norm = normalizeTroopCategory(category);
+  if (norm === 'Knight') return 'Knights';
+  if (norm === 'Archer') return 'Archers';
+  if (norm === 'Scout') return 'Scouts';
+  return `${norm}s`;
 }
 
 function classifyAction(type: string): ActionCategory {
@@ -174,20 +181,55 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
     allEvents[allEvents.length - 1]?.timestamp ??
     newestTs;
 
-  // Daily/Bane Quest Essence reward: 1,500 at Settlement, doubling at each tier
-  const questEssenceReward = 1500 * Math.pow(2, realm.level);
+  // Release 38 Pass & Boost status (bulk Seal / QuestBoost merged with live playerState)
+  const hasAncientSeal = realm.hasAncientSeal || Boolean(playerState?.ancient_seal);
+  const hasWelcomePack = realm.hasQuestBoost;
+  const hasFragmentBoost = hasAncientSeal || hasWelcomePack;
+
+  // Release 38 Daily/Bane Quest rewards:
+  // Base = 1,000 * 2^level (1,000 / 2,000 / 4,000 / 8,000) for both Labor & Essence.
+  // Non-stacking highest bonus applies: Realm NFT = +25%; Wonder / Ancient Seal / Welcome Pack = +50%.
+  const baseQuestReward = 1000 * Math.pow(2, realm.level);
+  const hasFiftyPctBonus =
+    realm.hasWonder || hasAncientSeal || hasWelcomePack;
+  const hasRealmNftBonus =
+    realm.realmId > 0 || (playerState?.held_realm_id ?? 0) > 0;
+  const questMultiplier = hasFiftyPctBonus
+    ? 1.5
+    : hasRealmNftBonus
+      ? 1.25
+      : 1.0;
 
   const hasWorldBane = (data.worldBaneKind ?? 0) > 0;
   const hasTeamBane = (data.teamBaneAspects ?? []).includes(realm.aspectId);
   const isBaneQuest = hasWorldBane || hasTeamBane;
 
   const todayQuest = playerState?.today_quest ?? null;
-  const questPct =
-    todayQuest && todayQuest.target > 0
-      ? Math.min(100, Math.round((todayQuest.progress / todayQuest.target) * 100))
-      : 0;
+  const questTarget = todayQuest?.target ?? realm.level + 1;
   const isQuestComplete =
-    todayQuest !== null && todayQuest.progress >= todayQuest.target;
+    realm.questCompletedLevel > 0 ||
+    realm.questLaborGranted > 0 ||
+    realm.questEssenceGranted > 0 ||
+    (todayQuest !== null && todayQuest.progress >= questTarget) ||
+    realm.questProgress >= questTarget;
+
+  const rawProgress = Math.max(realm.questProgress, todayQuest?.progress ?? 0);
+  const questProgress = isQuestComplete ? Math.max(rawProgress, questTarget) : rawProgress;
+
+  const computedReward = Math.round(baseQuestReward * questMultiplier);
+  const questLaborReward =
+    realm.questLaborGranted > 0
+      ? realm.questLaborGranted
+      : todayQuest
+        ? Math.max(computedReward, todayQuest.labor)
+        : computedReward;
+  const questEssenceReward =
+    realm.questEssenceGranted > 0
+      ? realm.questEssenceGranted
+      : questLaborReward;
+
+  const questPct =
+    questTarget > 0 ? Math.min(100, Math.round((questProgress / questTarget) * 100)) : 0;
 
   const handleCopyAddress = async () => {
     try {
@@ -245,16 +287,22 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
               <span className="text-xs text-slate-300 font-medium">
                 Realm #{realm.realmId} · {realm.tierName}
               </span>
-              {playerState && (
+              <span
+                title="Season 1 Pass unlock granting +50% Daily Quest Labor & Essence, +20 Fragments per daily quest, and the S1 Realm skin"
+                className={`px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-help ${
+                  hasAncientSeal
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                    : 'bg-slate-950 text-slate-400 border-slate-800'
+                }`}
+              >
+                {hasAncientSeal ? 'Ancient Seal' : 'No Ancient Seal'}
+              </span>
+              {hasWelcomePack && (
                 <span
-                  title="Season 1 Pass unlock granting +50% Daily Quest Labor and S1 Realm skin"
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-medium border cursor-help ${
-                    playerState.ancient_seal
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                      : 'bg-slate-950 text-slate-400 border-slate-800'
-                  }`}
+                  title="5-day Welcome Pack boost active (+50% Daily Quest Labor & Essence and +20 Fragments per daily quest)"
+                  className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-sky-500/15 text-sky-300 border-sky-500/40 cursor-help"
                 >
-                  {playerState.ancient_seal ? 'Ancient Seal' : 'No Ancient Seal'}
+                  Welcome Pack (+50%)
                 </span>
               )}
             </div>
@@ -327,57 +375,50 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
           </div>
         </div>
 
-        {/* Today's Quest Card (Progress & Completion Status) */}
+        {/* Today's Quest Card (Bulk QuestProgress + LaborGrant + Live playerState) */}
         <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5">
-          {todayQuest ? (
-            <div className="space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <div className="font-semibold text-slate-100 flex flex-wrap items-center gap-1.5">
-                  <span>{isBaneQuest ? 'Today’s Bane Quest' : 'Today’s Daily Quest'}</span>
-                  {isQuestComplete && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1 font-medium">
-                      <CheckCircle2 className="h-3 w-3" /> Completed
-                    </span>
-                  )}
-                  {loadingState && (
-                    <span className="text-[11px] font-normal text-sky-400">Syncing…</span>
-                  )}
-                </div>
-
-                <span
-                  className={`font-mono font-bold shrink-0 ${
-                    isQuestComplete ? 'text-emerald-300' : 'text-sky-300'
-                  }`}
-                >
-                  {formatNumber(todayQuest.progress)} / {formatNumber(todayQuest.target)}
-                </span>
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-semibold text-slate-100 flex flex-wrap items-center gap-1.5">
+                <span>{isBaneQuest ? 'Today’s Bane Quest' : 'Today’s Daily Quest'}</span>
+                {isQuestComplete && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1 font-medium">
+                    <CheckCircle2 className="h-3 w-3" /> Completed
+                  </span>
+                )}
+                {loadingState && (
+                  <span className="text-[11px] font-normal text-sky-400">Syncing…</span>
+                )}
               </div>
 
-              <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
-                <div
-                  style={{ width: `${questPct}%` }}
-                  className={`h-full transition-all duration-500 ${
-                    isQuestComplete
-                      ? 'bg-emerald-400'
-                      : todayQuest.progress > 0
-                        ? 'bg-sky-400'
-                        : 'bg-slate-700'
-                  }`}
-                />
-              </div>
-
-              <div className="text-[11px] text-slate-400">
-                Reward: {formatNumber(todayQuest.labor)} Labor •{' '}
-                {formatNumber(questEssenceReward)} Essence
-              </div>
+              <span
+                className={`font-mono font-bold shrink-0 ${
+                  isQuestComplete ? 'text-emerald-300' : 'text-sky-300'
+                }`}
+              >
+                {formatNumber(questProgress)} / {formatNumber(questTarget)}
+              </span>
             </div>
-          ) : (
-            <p className="text-xs text-slate-500">
-              {loadingState
-                ? 'Fetching quest progress from Herald…'
-                : 'No active quest reported for this wallet.'}
-            </p>
-          )}
+
+            <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">
+              <div
+                style={{ width: `${questPct}%` }}
+                className={`h-full transition-all duration-500 ${
+                  isQuestComplete
+                    ? 'bg-emerald-400'
+                    : questProgress > 0
+                      ? 'bg-sky-400'
+                      : 'bg-slate-700'
+                }`}
+              />
+            </div>
+
+            <div className="text-[11px] text-slate-400">
+              Reward: {formatNumber(questLaborReward)} Labor •{' '}
+              {formatNumber(questEssenceReward)} Essence
+              {hasFragmentBoost && ' • +20 Fragments'}
+            </div>
+          </div>
         </div>
 
         {/* Deployed Armies */}

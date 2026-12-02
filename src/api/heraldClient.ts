@@ -10,12 +10,15 @@ import type {
   NormalizedRealm,
 } from '../types/frontier';
 import {
+  ANTIDOTE_BLEED_SAVED_PER_TIER,
   decodeArmyOaths,
+  DEEP_BASE_BLEED_PER_TICK,
   normalizeHexId,
   ORDERS,
   parseBigIntSafe,
   parseScaled1e9,
   REALM_TIERS,
+  VITRIOL_BLEED_SAVED_PER_TICK,
   VITRIOL_OATH_BIT,
 } from '../utils/parsers';
 import { fetchCachedJson, HERALD_BASE, subscribeToHeraldUpdates } from './httpCache';
@@ -69,31 +72,41 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     games: GameSummary[];
   }>(`${HERALD_BASE}/games`, forceRefresh);
 
+  const games = dir.games ?? [];
   const game =
-    dir.games.find((g) => /^frontier-\d+$/.test(g.name)) ??
-    dir.games.find((g) => g.status === 'Live') ??
-    dir.games[0];
+    games.find((g) => /^frontier-\d+$/.test(g.name) && g.status === 'Live') ??
+    games.find((g) => /^frontier-\d+$/.test(g.name)) ??
+    games.find((g) => g.status === 'Live') ??
+    games[0];
 
   if (!game) {
-    throw new Error('No active Realms: Frontier game found on shard.');
+    throw new Error('No Season 1 or active Realms: Frontier game is currently live on the shard.');
   }
 
   const gid = game.game_id;
+  const activeDayIndex = Math.max(0, game.day_index ?? 0);
+
+  // Release 38 verified snapshot models (DeepGuard removed in Release 38)
   const modelsParam = [
     'Structure',
     'HomeAspect',
     'DeepSite',
-    'DeepGuard',
     'DeepArmy',
     'DeepTick',
+    'DeepDay',
     'Guard',
     'ExplorerTroops',
+    'ArmySlot',
     'ArmyProgress',
     'ArmyDay',
     'WorldBane',
     'TeamBane',
     'AspectActivity',
     'AltarBar',
+    'QuestProgress',
+    'LaborGrant',
+    'Seal',
+    'QuestBoost',
   ].join(',');
 
   const [snapshotRes, rawHistoryItems] = await Promise.all([
@@ -145,7 +158,15 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     modelMap.set(entry.model, entry.rows ?? []);
   }
 
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  // Layer 1 & 3 of Last Active: Recent History + RealmCreatedStory timestamps
   const lastActiveByWallet = new Map<string, number>();
+  const lastActiveByRealmHex = new Map<string, number>();
+
+  // Track active Antidote relics collected by roaming explorers from StoryEvent:RelicCollected
+  const antidoteRankByExplorer = new Map<string, number>();
+
   for (const item of rawHistoryItems) {
     const v = item.value ?? {};
     const wallet = (v.owner ?? '').toLowerCase();
@@ -154,6 +175,84 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       const prev = lastActiveByWallet.get(wallet) ?? 0;
       if (ts > prev) lastActiveByWallet.set(wallet, ts);
     }
+
+    if (item.model === 'StoryEvent' && v.story) {
+      if (v.story.RealmCreatedStory && v.entity_id && ts > 0) {
+        const realmHex = normalizeHexId(v.entity_id);
+        const prev = lastActiveByRealmHex.get(realmHex) ?? 0;
+        if (ts > prev) lastActiveByRealmHex.set(realmHex, ts);
+      }
+
+      const relicCollected = v.story.RelicCollected;
+      if (relicCollected && relicCollected.explorer_id) {
+        const kind = String(relicCollected.kind ?? '');
+        if (kind === 'Antidote') {
+          const expHex = normalizeHexId(relicCollected.explorer_id);
+          const rank = Number(parseBigIntSafe(relicCollected.rank));
+          const expiresAt = Number(parseBigIntSafe(relicCollected.expires_at));
+          if (rank > 0 && (expiresAt === 0 || expiresAt > nowSec)) {
+            const prevRank = antidoteRankByExplorer.get(expHex) ?? 0;
+            if (rank > prevRank) antidoteRankByExplorer.set(expHex, rank);
+          }
+        }
+      }
+    }
+  }
+
+  // Layer 2 of Last Active: ArmySlot.stamina.settled_at per Realm structure_id
+  for (const row of modelMap.get('ArmySlot') ?? []) {
+    const v = row.value ?? {};
+    const structHex = normalizeHexId(v.structure_id);
+    const settledAt = Number(parseBigIntSafe(v.stamina?.settled_at));
+    if (structHex !== '0x0' && settledAt > 0) {
+      const prev = lastActiveByRealmHex.get(structHex) ?? 0;
+      if (settledAt > prev) lastActiveByRealmHex.set(structHex, settledAt);
+    }
+  }
+
+  // Bulk Season 1 Pass & Quest Boost lookups by wallet
+  const ancientSealAccounts = new Set<string>();
+  for (const row of modelMap.get('Seal') ?? []) {
+    const acct = String(row.value?.account ?? '').toLowerCase();
+    if (acct && acct !== '0x0') {
+      ancientSealAccounts.add(acct);
+    }
+  }
+
+  const questBoostAccounts = new Set<string>();
+  for (const row of modelMap.get('QuestBoost') ?? []) {
+    const acct = String(row.value?.account ?? '').toLowerCase();
+    const expiresAt = Number(parseBigIntSafe(row.value?.expires_at));
+    if (acct && acct !== '0x0' && expiresAt > nowSec) {
+      questBoostAccounts.add(acct);
+    }
+  }
+
+  // Bulk QuestProgress & LaborGrant lookups for activeDayIndex by home Realm entity_id
+  const questProgressByRealmHex = new Map<
+    string,
+    { progress: number; completedLevel: number }
+  >();
+  for (const row of modelMap.get('QuestProgress') ?? []) {
+    const v = row.value ?? {};
+    if (Number(parseBigIntSafe(v.day)) !== activeDayIndex) continue;
+    const homeHex = normalizeHexId(v.home);
+    questProgressByRealmHex.set(homeHex, {
+      progress: Number(parseBigIntSafe(v.progress)),
+      completedLevel: Number(parseBigIntSafe(v.completed_level)),
+    });
+  }
+
+  const laborGrantByRealmHex = new Map<string, { labor: number; essence: number }>();
+  for (const row of modelMap.get('LaborGrant') ?? []) {
+    const v = row.value ?? {};
+    if (Number(parseBigIntSafe(v.day)) !== activeDayIndex) continue;
+    const homeHex = normalizeHexId(v.home);
+    const prev = laborGrantByRealmHex.get(homeHex) ?? { labor: 0, essence: 0 };
+    laborGrantByRealmHex.set(homeHex, {
+      labor: prev.labor + parseScaled1e9(v.amount),
+      essence: prev.essence + parseScaled1e9(v.essence),
+    });
   }
 
   const aspectByRealmHex = new Map<string, AspectId>();
@@ -181,6 +280,13 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     const aspectId = aspectByRealmHex.get(entityHex) ?? 1;
     const ownerWallet = (v.owner || memberInfo?.owner || '0x0').toLowerCase();
 
+    const walletLastTs = lastActiveByWallet.get(ownerWallet) ?? 0;
+    const realmLastTs = lastActiveByRealmHex.get(entityHex) ?? 0;
+    const mergedLastActive = Math.max(walletLastTs, realmLastTs);
+
+    const questProg = questProgressByRealmHex.get(entityHex);
+    const laborGrant = laborGrantByRealmHex.get(entityHex);
+
     const realmObj: NormalizedRealm = {
       entityId: entityHex,
       realmId: realmId || memberInfo?.realmId || 0,
@@ -195,7 +301,13 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       deepestDepth: Number(parseBigIntSafe(v.metadata?.deepest_depth)),
       glory: memberInfo?.glory ?? 0,
       aspectRank: memberInfo?.rank ?? null,
-      lastActiveAt: lastActiveByWallet.get(ownerWallet) ?? null,
+      lastActiveAt: mergedLastActive > 0 ? mergedLastActive : null,
+      hasAncientSeal: ancientSealAccounts.has(ownerWallet),
+      hasQuestBoost: questBoostAccounts.has(ownerWallet),
+      questProgress: questProg?.progress ?? 0,
+      questCompletedLevel: questProg?.completedLevel ?? 0,
+      questLaborGranted: laborGrant?.labor ?? 0,
+      questEssenceGranted: laborGrant?.essence ?? 0,
     };
 
     realms.push(realmObj);
@@ -220,30 +332,8 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   const paidTick =
     deepTickRows.length > 0 ? parseBigIntSafe(deepTickRows[0].value.paid_tick) : 0n;
 
-  // Map DeepGuard rows by explorer_id and by site_id
-  const guardAssignmentByExplorer = new Map<string, { siteNumber: number; slot: number }>();
-  const guardExplorersBySite = new Map<
-    number,
-    Array<{ explorerHex: string; slot: number }>
-  >();
-
-  for (const row of modelMap.get('DeepGuard') ?? []) {
-    const v = row.value;
-    const expHex = normalizeHexId(v.explorer_id);
-    const siteNum = Number(parseBigIntSafe(v.site_id));
-    const slotNum = Number(parseBigIntSafe(v.slot)) + 1;
-
-    guardAssignmentByExplorer.set(expHex, { siteNumber: siteNum, slot: slotNum });
-    const list = guardExplorersBySite.get(siteNum) ?? [];
-    list.push({ explorerHex: expHex, slot: slotNum });
-    guardExplorersBySite.set(siteNum, list);
-  }
-
-  // Track all explorers on The Deep layer + their last settled attrition tick
+  // Track roaming explorers on The Deep layer + their last settled attrition tick
   const deepLastTickByExplorer = new Map<string, bigint>();
-  for (const expHex of guardAssignmentByExplorer.keys()) {
-    deepLastTickByExplorer.set(expHex, paidTick);
-  }
   for (const row of modelMap.get('DeepArmy') ?? []) {
     const idRaw = row.value.explorer_id ?? row.value.army_id ?? row.value.entity_id;
     if (idRaw) {
@@ -267,9 +357,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     }
   }
 
-  const nowSec = Math.floor(Date.now() / 1000);
   const armies: NormalizedArmy[] = [];
-  const armyByExplorerHex = new Map<string, NormalizedArmy>();
   const armyLookup = new Map<string, { tier: string; category: string }>();
   const deepRealmIds = new Set<string>();
 
@@ -279,7 +367,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
     // Filter out expired armies from prior Game Days
     const recordedDay = armyDayByExplorer.get(explorerHex);
-    if (recordedDay !== undefined && recordedDay !== game.day_index) {
+    if (recordedDay !== undefined && recordedDay !== activeDayIndex) {
       continue;
     }
 
@@ -288,19 +376,26 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     const boosts = v.troops?.boosts ?? {};
     const category = normalizeTroopCategory(v.troops?.category);
     const tier = v.troops?.tier ?? 'T1';
-    const guardInfo = guardAssignmentByExplorer.get(explorerHex);
     const decodedOaths = oathsByExplorer.get(explorerHex) ?? { mask: 0, oaths: [] };
     const hasVitriol = (decodedOaths.mask & (1 << VITRIOL_OATH_BIT)) !== 0;
+    const antidoteTier = antidoteRankByExplorer.get(explorerHex) ?? 0;
 
     const rawTroops = parseScaled1e9(v.troops?.count);
     const lastTick = deepLastTickByExplorer.get(explorerHex);
-    const inDeepRaw = lastTick !== undefined;
+    const inDeep = lastTick !== undefined;
 
-    // Subtract unsettled 2-minute Deep poison ticks for roaming Deep armies
+    // Subtract unsettled 2-minute Deep poison ticks for roaming Deep armies:
+    // Release 38: 200 base bleed/tick, 150 with Vitriol Oath, minus 10 * antidoteTier
     let effectiveTroops = rawTroops;
-    if (inDeepRaw && !guardInfo && lastTick !== undefined && paidTick > lastTick) {
+    if (inDeep && lastTick !== undefined && paidTick > lastTick) {
       const unsettledTicks = Number(paidTick - lastTick);
-      const drainPerTick = hasVitriol ? 100 : 200;
+      const baseBleed = hasVitriol
+        ? DEEP_BASE_BLEED_PER_TICK - VITRIOL_BLEED_SAVED_PER_TICK
+        : DEEP_BASE_BLEED_PER_TICK;
+      const drainPerTick = Math.max(
+        0,
+        baseBleed - antidoteTier * ANTIDOTE_BLEED_SAVED_PER_TIER
+      );
       effectiveTroops = Math.max(0, Number((rawTroops - unsettledTicks * drainPerTick).toFixed(2)));
     }
 
@@ -309,7 +404,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       continue;
     }
 
-    const inDeep = inDeepRaw;
     if (inDeep && realmHex !== '0x0') {
       deepRealmIds.add(realmHex);
     }
@@ -342,11 +436,12 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       troops: effectiveTroops,
       inDeep,
       inEthereal: !inDeep && etherealExplorerIds.has(explorerHex),
-      guardingSiteNumber: guardInfo?.siteNumber ?? null,
-      guardSlot: guardInfo?.slot ?? null,
+      guardingSiteNumber: null,
+      guardSlot: null,
       battleCooldownEnd: Number(parseBigIntSafe(v.troops?.battle_cooldown_end)),
       oathsMask: decodedOaths.mask,
       oaths: decodedOaths.oaths,
+      antidoteTier,
       hasDamageBoost: damageBoostPct > 0,
       hasDefenseBoost: defenseBoostPct > 0,
       hasStaminaBoost: staminaBoostPct > 0,
@@ -357,17 +452,33 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     };
 
     armies.push(armyObj);
-    armyByExplorerHex.set(explorerHex, armyObj);
     armyLookup.set(explorerHex, { tier, category });
   }
 
-  // Index active PvE Beast Guard rows for DeepSites (strictly Melee / Ranged)
+  // Index active Guard rows by structure_id (matches DeepSite.entity_id for Deep sites).
+  // Release 38 unified Guard model holds both PvE Beasts (DeepSite.aspect === "0x0")
+  // and player Aspect garrisons (DeepSite.aspect "0x1".."0x4"), without owner/explorer_id.
   const deepSiteRows = modelMap.get('DeepSite') ?? [];
   const deepSiteNums = new Set(
     deepSiteRows.map((row) => Number(parseBigIntSafe(row.value.entity_id)))
   );
 
-  const beastGuardsBySite = new Map<number, BeastGuardInfo[]>();
+  const activeGuardsBySite = new Map<
+    number,
+    Array<{
+      slot: number;
+      category: string;
+      tier: string;
+      troops: number;
+      oathsMask: number;
+      antidoteRank: number;
+      damageBoostPct: number;
+      defenseBoostPct: number;
+      staminaBoostPct: number;
+      exploreBoostPct: number;
+    }>
+  >();
+
   for (const row of modelMap.get('Guard') ?? []) {
     const v = row.value ?? {};
     const siteNum = Number(parseBigIntSafe(v.structure_id));
@@ -377,17 +488,43 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     const troopsCount = parseScaled1e9(v.troops?.count);
     if (destroyedTick > 0n || troopsCount <= 0) continue;
 
-    const rawCat = String(v.troops?.category ?? '');
-    const combatMark: 'Melee' | 'Ranged' =
-      rawCat === 'Crossbowman' ? 'Ranged' : 'Melee';
+    const decodedOaths = decodeArmyOaths(v.oaths);
+    const antidoteExpires = Number(parseBigIntSafe(v.antidote?.expires_at));
+    const antidoteRank =
+      antidoteExpires > nowSec ? Number(parseBigIntSafe(v.antidote?.rank)) : 0;
 
-    const list = beastGuardsBySite.get(siteNum) ?? [];
+    const boosts = v.troops?.boosts ?? {};
+    const damageBoostPct =
+      Number(parseBigIntSafe(boosts.incr_damage_dealt_end_at)) > nowSec
+        ? Number(parseBigIntSafe(boosts.incr_damage_dealt_percent_num))
+        : 0;
+    const defenseBoostPct =
+      Number(parseBigIntSafe(boosts.decr_damage_gotten_end_at)) > nowSec
+        ? Number(parseBigIntSafe(boosts.decr_damage_gotten_percent_num))
+        : 0;
+    const staminaBoostPct =
+      Number(parseBigIntSafe(boosts.incr_stamina_regen_seconds_left)) > 0
+        ? Number(parseBigIntSafe(boosts.incr_stamina_regen_percent_num))
+        : 0;
+    const exploreBoostPct =
+      Number(parseBigIntSafe(boosts.incr_explore_reward_end_at)) > nowSec
+        ? Number(parseBigIntSafe(boosts.incr_explore_reward_percent_num))
+        : 0;
+
+    const list = activeGuardsBySite.get(siteNum) ?? [];
     list.push({
       slot: Number(parseBigIntSafe(v.slot)) + 1,
-      combatMark,
+      category: normalizeTroopCategory(v.troops?.category),
+      tier: v.troops?.tier ?? 'T1',
       troops: troopsCount,
+      oathsMask: decodedOaths.mask,
+      antidoteRank,
+      damageBoostPct,
+      defenseBoostPct,
+      staminaBoostPct,
+      exploreBoostPct,
     });
-    beastGuardsBySite.set(siteNum, list);
+    activeGuardsBySite.set(siteNum, list);
   }
 
   const deepSites: NormalizedDeepSite[] = deepSiteRows
@@ -395,52 +532,61 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       const v = row.value;
       const entityHex = normalizeHexId(v.entity_id);
       const siteNum = Number(parseBigIntSafe(v.entity_id));
-      const ringNum = (Number(parseBigIntSafe(v.ring)) + 1) as 1 | 2 | 3 | 4;
+      const rawRing = Number(parseBigIntSafe(v.ring));
+      const ringNum = rawRing + 1;
       const kindCode = Number(parseBigIntSafe(v.kind));
 
-      const rawGuards = guardExplorersBySite.get(siteNum) ?? [];
-      const guards: DeepGuardSquad[] = rawGuards
-        .map((g) => {
-          const army = armyByExplorerHex.get(g.explorerHex);
-          return {
-            explorerId: g.explorerHex,
-            slot: g.slot,
-            realmEntityId: army?.realmEntityId ?? '0x0',
-            realmId: army?.realmId ?? 0,
-            ownerWallet: army?.ownerWallet ?? '0x0',
-            aspectId: army?.aspectId ?? 1,
-            category: army?.category ?? 'Knight',
-            tier: army?.tier ?? 'T1',
-            troops: army?.troops ?? 0,
-            oathsMask: army?.oathsMask ?? 0,
-            oaths: army?.oaths ?? [],
-            damageBoostPct: army?.damageBoostPct ?? 0,
-            defenseBoostPct: army?.defenseBoostPct ?? 0,
-            staminaBoostPct: army?.staminaBoostPct ?? 0,
-            exploreBoostPct: army?.exploreBoostPct ?? 0,
-          };
-        })
-        .sort((a, b) => a.slot - b.slot);
+      // Release 38: Central Archive (the Heart) pays 2 Height & 2 Glory/tick;
+      // Essence Cores (1) & Ethereal Mines (2) hold 1 solo owner guard slot; Archives & Altars hold 4.
+      const isHeart = kindCode === 0 && rawRing === 0;
+      const maxGuardSlots = kindCode === 1 || kindCode === 2 ? 1 : 4;
 
-      const beastGuards = (beastGuardsBySite.get(siteNum) ?? []).sort(
+      const siteAspect = Number(parseBigIntSafe(v.aspect)) as AspectId;
+      const hasControllingAspect = siteAspect >= 1 && siteAspect <= 4;
+      const siteGuards = (activeGuardsBySite.get(siteNum) ?? []).sort(
         (a, b) => a.slot - b.slot
       );
 
-      const hasPlayerGuards = guards.length > 0;
-      const isBeastGuarded = !hasPlayerGuards && beastGuards.length > 0;
-      const isUnoccupied = !hasPlayerGuards && beastGuards.length === 0;
-      const controllingAspect = hasPlayerGuards ? guards[0].aspectId : null;
+      const controllingAspect = hasControllingAspect ? siteAspect : null;
+      const guards: DeepGuardSquad[] = hasControllingAspect
+        ? siteGuards.map((g) => ({
+            explorerId: `${entityHex}-slot-${g.slot}`,
+            slot: g.slot,
+            realmEntityId: '0x0',
+            realmId: 0,
+            ownerWallet: '0x0',
+            aspectId: siteAspect,
+            category: g.category,
+            tier: g.tier,
+            troops: g.troops,
+            oathsMask: g.oathsMask,
+            oaths: decodeArmyOaths(g.oathsMask).oaths,
+            antidoteTier: g.antidoteRank,
+            damageBoostPct: g.damageBoostPct,
+            defenseBoostPct: g.defenseBoostPct,
+            staminaBoostPct: g.staminaBoostPct,
+            exploreBoostPct: g.exploreBoostPct,
+          }))
+        : [];
 
-      const guardTroops = hasPlayerGuards
-        ? guards.reduce((sum, g) => sum + g.troops, 0)
-        : isBeastGuarded
-          ? beastGuards.reduce((sum, b) => sum + b.troops, 0)
-          : 0;
+      const beastGuards: BeastGuardInfo[] = !hasControllingAspect
+        ? siteGuards.map((g) => ({
+            slot: g.slot,
+            combatMark: g.category === 'Archer' ? 'Ranged' : 'Melee',
+            troops: g.troops,
+          }))
+        : [];
+
+      const isBeastGuarded = !hasControllingAspect && beastGuards.length > 0;
+      const isUnoccupied = !hasControllingAspect && beastGuards.length === 0;
+      const guardTroops = siteGuards.reduce((sum, g) => sum + g.troops, 0);
 
       return {
         entityId: entityHex,
         siteNumber: siteNum,
         ring: ringNum,
+        isHeart,
+        maxGuardSlots,
         kindCode,
         kindName: DEEP_KIND_MAP[kindCode] ?? 'Hyperstructure Archive',
         controllingAspect,
@@ -459,9 +605,23 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     deepSiteLookup.set(site.entityId, site);
   }
 
+  // DeepDay multi-day expansion & Aspect activity tracker
+  const deepSiteExpansions = (modelMap.get('DeepDay') ?? [])
+    .map((row) => {
+      const v = row.value ?? {};
+      const day = Number(parseBigIntSafe(v.day));
+      const sizeCode = Number(parseBigIntSafe(v.size));
+      const siteCount = sizeCode === 3 ? 43 : sizeCode === 2 ? 25 : 13;
+      const points = Array.isArray(v.points)
+        ? v.points.map((p: string | number) => Number(parseBigIntSafe(p)))
+        : [0, 0, 0, 0];
+      return { day, size: siteCount, points };
+    })
+    .sort((a, b) => a.day - b.day);
+
   let worldBaneKind = 0;
   for (const row of modelMap.get('WorldBane') ?? []) {
-    if (Number(parseBigIntSafe(row.value.day)) === game.day_index) {
+    if (Number(parseBigIntSafe(row.value.day)) === activeDayIndex) {
       worldBaneKind = Number(parseBigIntSafe(row.value.kind));
     }
   }
@@ -470,13 +630,13 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   for (const row of modelMap.get('TeamBane') ?? []) {
     const d = Number(parseBigIntSafe(row.value.day));
     const asp = Number(parseBigIntSafe(row.value.aspect)) as AspectId;
-    if (d === game.day_index && asp >= 1 && asp <= 4) {
+    if (d === activeDayIndex && asp >= 1 && asp <= 4) {
       teamBaneAspects.push(asp);
     }
   }
 
   const priorDayActivity: Record<AspectId, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
-  const targetDay = Math.max(0, game.day_index - 1);
+  const targetDay = Math.max(0, activeDayIndex - 1);
   const byDayMap = new Map<number, Record<AspectId, number>>();
 
   for (const row of modelMap.get('AspectActivity') ?? []) {
@@ -499,7 +659,9 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   for (const row of modelMap.get('AltarBar') ?? []) {
     const asp = Number(parseBigIntSafe(row.value.aspect)) as AspectId;
     if (asp >= 1 && asp <= 4) {
-      altarBars[asp] = Number(parseBigIntSafe(row.value.points ?? row.value.bar ?? row.value.value));
+      altarBars[asp] = Number(
+        parseBigIntSafe(row.value.points ?? row.value.bar ?? row.value.value ?? row.value.amount)
+      );
     }
   }
 
@@ -515,6 +677,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     armies,
     deepSites,
     deepRealmsCount: deepRealmIds.size,
+    deepSiteExpansions,
     recentEvents,
     worldBaneKind,
     teamBaneAspects,

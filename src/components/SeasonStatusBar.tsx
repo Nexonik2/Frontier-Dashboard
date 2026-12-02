@@ -55,7 +55,7 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
   }, [baneOpen]);
 
   const activeBane = worldBaneKind > 0 ? WORLD_BANE_LABELS[worldBaneKind] : null;
-  const displayDay = game.day_index + 1;
+  const displayDay = Math.max(0, game.day_index ?? 0) + 1;
   const nextDayHours = Math.round((game.next_day_length || 86400) / 3600);
 
   return (
@@ -144,7 +144,7 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
             <p className="text-xs text-slate-300 leading-relaxed">
               {activeBane
                 ? activeBane.effect
-                : 'No global World Bane debuff is active today. All Realms and armies operate at normal efficiency.'}
+                : 'No World Bane occurs during the season’s first 3 days; each clear day thereafter raises next-day odds by +10%.'}
             </p>
 
             <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">

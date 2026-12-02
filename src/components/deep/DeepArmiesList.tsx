@@ -6,7 +6,11 @@ import type {
   NormalizedDeepSite,
   NormalizedRealm,
 } from '../../types/frontier';
-import { ASPECT_META, formatNumber } from '../../utils/parsers';
+import {
+  ASPECT_META,
+  formatNumber,
+  normalizeTroopCategory,
+} from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 
 interface DeepArmiesListProps {
@@ -24,6 +28,7 @@ function getActiveBoosts(army: NormalizedArmy): string[] {
   if (army.defenseBoostPct > 0) list.push(`-${army.defenseBoostPct}% DMG Taken`);
   if (army.staminaBoostPct > 0) list.push(`+${army.staminaBoostPct}% Stamina`);
   if (army.exploreBoostPct > 0) list.push(`+${army.exploreBoostPct}% Loot`);
+  if ((army.antidoteTier ?? 0) > 0) list.push(`Antidote T${army.antidoteTier}`);
   return list;
 }
 
@@ -93,6 +98,11 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                   army.guardingSiteNumber !== null
                     ? siteByNumber.get(army.guardingSiteNumber)
                     : undefined;
+                const siteLabel = guardedSite
+                  ? guardedSite.isHeart
+                    ? 'The Heart'
+                    : guardedSite.kindName
+                  : '';
 
                 return (
                   <tr
@@ -113,7 +123,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 text-slate-200 whitespace-nowrap">
-                      {army.category}
+                      {normalizeTroopCategory(army.category)}
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
@@ -161,7 +171,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       {guardedSite ? (
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium text-[11px]">
                           <Shield className="h-3 w-3 shrink-0" />
-                          Guarding #{guardedSite.siteNumber} {guardedSite.kindName}
+                          Guarding #{guardedSite.siteNumber} {siteLabel}
                         </span>
                       ) : (
                         <span className="text-slate-400 text-[11px]">Roaming</span>

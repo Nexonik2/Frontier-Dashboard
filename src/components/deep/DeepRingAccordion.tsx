@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, Lock, Shield, Skull } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Shield, Skull } from 'lucide-react';
 import type {
   AspectId,
   DeepGuardSquad,
   NormalizedDeepSite,
   NormalizedRealm,
 } from '../../types/frontier';
-import { ASPECT_META, formatNumber } from '../../utils/parsers';
+import {
+  ASPECT_META,
+  formatNumber,
+  normalizeTroopCategory,
+} from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 
 interface DeepRingAccordionProps {
@@ -18,13 +22,6 @@ interface DeepRingAccordionProps {
   onSelectPlayer: (realm: NormalizedRealm) => void;
 }
 
-const RING_THRESHOLDS: Record<1 | 2 | 3 | 4, number> = {
-  1: 0,
-  2: 50,
-  3: 100,
-  4: 150,
-};
-
 const SHORT_KIND_LABEL: Record<NormalizedDeepSite['kindName'], string> = {
   'Hyperstructure Archive': 'Archive',
   'Bane Altar': 'Altar',
@@ -32,12 +29,22 @@ const SHORT_KIND_LABEL: Record<NormalizedDeepSite['kindName'], string> = {
   'Ethereal Mine': 'Mine',
 };
 
+function getSiteMaxSlots(site: NormalizedDeepSite): number {
+  if (typeof site.maxGuardSlots === 'number') return site.maxGuardSlots;
+  return site.kindCode === 1 || site.kindCode === 2 ? 1 : 4;
+}
+
+function getSiteDisplayName(site: NormalizedDeepSite): string {
+  return site.isHeart ? 'The Heart' : site.kindName;
+}
+
 function formatBoostBadges(squad: DeepGuardSquad): string[] {
   const list: string[] = [];
   if (squad.damageBoostPct > 0) list.push(`+${squad.damageBoostPct}% DMG`);
   if (squad.defenseBoostPct > 0) list.push(`-${squad.defenseBoostPct}% DMG Taken`);
   if (squad.staminaBoostPct > 0) list.push(`+${squad.staminaBoostPct}% Stamina`);
   if (squad.exploreBoostPct > 0) list.push(`+${squad.exploreBoostPct}% Loot`);
+  if ((squad.antidoteTier ?? 0) > 0) list.push(`Antidote T${squad.antidoteTier}`);
   return list;
 }
 
@@ -55,7 +62,8 @@ function getSiteHeaderPillStyle(
   site: NormalizedDeepSite,
   selectedAspect: AspectId | 'ALL'
 ): { className: string; title: string } {
-  const shortName = SHORT_KIND_LABEL[site.kindName];
+  const displayName = getSiteDisplayName(site);
+  const maxSlots = getSiteMaxSlots(site);
 
   if (site.controllingAspect) {
     const meta = ASPECT_META[site.controllingAspect];
@@ -66,14 +74,14 @@ function getSiteHeaderPillStyle(
 
     return {
       className: `${meta.badgeBg} ${meta.badgeText} ${meta.border} ${dimmed}`,
-      title: `#${site.siteNumber} ${site.kindName} — ${meta.name} (${site.guardSlotsUsed}/4)`,
+      title: `#${site.siteNumber} ${displayName} — ${meta.name} (${site.guardSlotsUsed}/${maxSlots})`,
     };
   }
 
   if (site.isUnoccupied) {
     return {
       className: 'bg-slate-600/35 text-slate-200 border-slate-500/60',
-      title: `#${site.siteNumber} ${site.kindName} — Unoccupied`,
+      title: `#${site.siteNumber} ${displayName} — Unoccupied`,
     };
   }
 
@@ -83,44 +91,56 @@ function getSiteHeaderPillStyle(
 
   return {
     className: 'bg-slate-900/90 text-slate-500 border-slate-800',
-    title: `#${site.siteNumber} ${site.kindName} — Beast Guarded (${beastSummary || `${formatNumber(site.guardTroops)} troops`})`,
+    title: `#${site.siteNumber} ${displayName} — Beast Guarded (${beastSummary || `${formatNumber(site.guardTroops)} troops`})`,
   };
 }
 
 export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
   deepSites,
-  deepRealmsCount,
   selectedAspect,
   realmByEntityId,
   profiles,
   onSelectPlayer,
 }) => {
-  const [openRings, setOpenRings] = useState<Record<1 | 2 | 3 | 4, boolean>>({
+  const ringNumbers = useMemo(() => {
+    const unique = Array.from(new Set(deepSites.map((s) => s.ring))).sort((a, b) => a - b);
+    return unique.length > 0 ? unique : [1, 2];
+  }, [deepSites]);
+
+  const [openRings, setOpenRings] = useState<Record<number, boolean>>(() => ({
     1: true,
-    2: deepRealmsCount >= 50,
-    3: deepRealmsCount >= 100,
-    4: deepRealmsCount >= 150,
-  });
+    2: true,
+    3: true,
+    4: true,
+    5: true,
+  }));
 
   useEffect(() => {
-    setOpenRings((prev) => ({
-      1: prev[1],
-      2: deepRealmsCount >= 50 ? true : prev[2],
-      3: deepRealmsCount >= 100 ? true : prev[3],
-      4: deepRealmsCount >= 150 ? true : prev[4],
-    }));
-  }, [deepRealmsCount]);
+    setOpenRings((prev) => {
+      const next = { ...prev };
+      for (const r of ringNumbers) {
+        if (next[r] === undefined) next[r] = true;
+      }
+      return next;
+    });
+  }, [ringNumbers]);
 
-  const toggleRing = (ring: 1 | 2 | 3 | 4) => {
-    setOpenRings((prev) => ({ ...prev, [ring]: !prev[ring] }));
+  const toggleRing = (ring: number) => {
+    setOpenRings((prev) => ({ ...prev, [ring]: !(prev[ring] ?? true) }));
   };
+
+  if (deepSites.length === 0) {
+    return (
+      <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-6 text-center text-xs text-slate-500">
+        No sites are currently active in The Deep.
+      </section>
+    );
+  }
 
   return (
     <div className="space-y-3">
-      {([1, 2, 3, 4] as const).map((ring) => {
-        const req = RING_THRESHOLDS[ring];
-        const unlocked = deepRealmsCount >= req;
-        const isOpen = openRings[ring];
+      {ringNumbers.map((ring) => {
+        const isOpen = openRings[ring] ?? true;
 
         const ringSites = deepSites
           .filter((s) => s.ring === ring)
@@ -140,14 +160,12 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
             return a.siteNumber - b.siteNumber;
           });
 
+        const hasHeartOnly = ringSites.length === 1 && ringSites[0].isHeart;
+
         return (
           <section
             key={ring}
-            className={`rounded-xl border overflow-hidden transition ${
-              unlocked
-                ? 'bg-slate-900/90 border-slate-800'
-                : 'bg-slate-950/60 border-slate-800/70'
-            }`}
+            className="rounded-xl border overflow-hidden transition bg-slate-900/90 border-slate-800"
           >
             {/* Collapsible Ring Drawer Header */}
             <button
@@ -161,33 +179,27 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                     isOpen ? 'rotate-180' : ''
                   }`}
                 />
-                <span className="text-sm font-bold text-slate-100 shrink-0">Ring {ring}</span>
+                <span className="text-sm font-bold text-slate-100 shrink-0">
+                  {hasHeartOnly ? 'Center · The Heart' : `Ring ${ring}`}
+                </span>
 
-                {unlocked ? (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
-                    Unlocked
-                  </span>
-                ) : (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-900 text-slate-400 border border-slate-800 inline-flex items-center gap-1 font-medium leading-tight">
-                    <Lock className="h-3 w-3 shrink-0" />
-                    <span>
-                      Locked ({deepRealmsCount} / {req} Active Deep Realms)
-                    </span>
-                  </span>
-                )}
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-950 text-slate-400 border border-slate-800 font-medium">
+                  {ringSites.length} {ringSites.length === 1 ? 'site' : 'sites'}
+                </span>
               </div>
 
-              {/* Up to 6 Site Ownership Summary Pills */}
+              {/* Site Ownership Summary Pills */}
               <div className="flex flex-wrap items-center gap-1.5 pl-6 sm:pl-0 sm:justify-end">
-                {ringSites.slice(0, 6).map((site) => {
+                {ringSites.map((site) => {
                   const pill = getSiteHeaderPillStyle(site, selectedAspect);
+                  const pillText = site.isHeart ? 'Heart' : SHORT_KIND_LABEL[site.kindName];
                   return (
                     <span
                       key={site.entityId}
                       title={pill.title}
                       className={`text-[10px] sm:text-[11px] px-2 py-0.5 rounded-md border font-semibold tracking-tight transition ${pill.className}`}
                     >
-                      {SHORT_KIND_LABEL[site.kindName]}
+                      {pillText}
                     </span>
                   );
                 })}
@@ -209,18 +221,18 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                       const ctrlMeta = site.controllingAspect
                         ? ASPECT_META[site.controllingAspect]
                         : null;
+                      const maxSlots = getSiteMaxSlots(site);
+                      const displayName = getSiteDisplayName(site);
 
                       return (
                         <div
                           key={site.entityId}
                           className={`rounded-xl p-3 sm:p-3.5 border flex flex-col justify-start gap-2.5 ${
-                            !unlocked
-                              ? 'bg-slate-950/70 border-slate-800/60 opacity-70'
-                              : ctrlMeta
-                                ? `bg-slate-950/80 ${ctrlMeta.border}`
-                                : site.isUnoccupied
-                                  ? 'bg-slate-950/80 border-slate-600/60'
-                                  : 'bg-slate-950/70 border-slate-800'
+                            ctrlMeta
+                              ? `bg-slate-950/80 ${ctrlMeta.border}`
+                              : site.isUnoccupied
+                                ? 'bg-slate-950/80 border-slate-600/60'
+                                : 'bg-slate-950/70 border-slate-800'
                           }`}
                         >
                           {/* Site Header */}
@@ -230,15 +242,20 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                                 #{site.siteNumber}
                               </span>
                               <span className="text-xs font-bold text-slate-100 truncate">
-                                {site.kindName}
+                                {displayName}
                               </span>
+                              {site.isHeart && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/35 font-semibold shrink-0">
+                                  +2/tick
+                                </span>
+                              )}
                             </div>
 
                             {ctrlMeta ? (
                               <span
                                 className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border shrink-0 ${ctrlMeta.badgeBg} ${ctrlMeta.badgeText} ${ctrlMeta.border}`}
                               >
-                                {ctrlMeta.name} ({site.guardSlotsUsed}/4)
+                                {ctrlMeta.name} ({site.guardSlotsUsed}/{maxSlots})
                               </span>
                             ) : site.isUnoccupied ? (
                               <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-600/35 text-slate-200 border border-slate-500/60 font-medium shrink-0">
@@ -252,7 +269,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                             )}
                           </div>
 
-                          {/* PvE Beast Guard (Single Row — No Duplicate Garrison Line) */}
+                          {/* PvE Beast Guard */}
                           {site.isBeastGuarded && site.beastGuards.length > 0 && (
                             <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                               {site.beastGuards.map((beast) => (
@@ -272,7 +289,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                             </div>
                           )}
 
-                          {/* Player Garrison (Total shown only when 2+ squads defend) */}
+                          {/* Player Aspect Garrison (Total shown only when 2+ squads defend) */}
                           {site.guards.length > 0 && (
                             <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
                               {site.guards.length > 1 && (
@@ -288,26 +305,48 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                               )}
 
                               {site.guards.map((squad) => {
-                                const parentRealm = realmByEntityId.get(squad.realmEntityId);
-                                const playerName = parentRealm
+                                const parentRealm =
+                                  squad.realmEntityId !== '0x0'
+                                    ? realmByEntityId.get(squad.realmEntityId)
+                                    : undefined;
+                                const aspectLabel = ASPECT_META[squad.aspectId].name;
+                                const guardTitle = parentRealm
                                   ? formatPlayerIdentity(parentRealm, profiles).primaryName
-                                  : `Realm #${squad.realmId}`;
+                                  : squad.realmId > 0
+                                    ? `Realm #${squad.realmId}`
+                                    : `${aspectLabel} Guard · Slot #${squad.slot}`;
                                 const boosts = formatBoostBadges(squad);
+                                const unitLabel = normalizeTroopCategory(squad.category);
+                                const isInteractive = Boolean(parentRealm);
 
                                 return (
-                                  <button
+                                  <div
                                     key={squad.explorerId}
-                                    type="button"
+                                    role={isInteractive ? 'button' : undefined}
+                                    tabIndex={isInteractive ? 0 : undefined}
                                     onClick={() => parentRealm && onSelectPlayer(parentRealm)}
-                                    className="w-full px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg bg-slate-900/90 border border-slate-800 hover:border-slate-700 text-left text-[11px] transition cursor-pointer space-y-1.5"
+                                    onKeyDown={(e) => {
+                                      if (
+                                        parentRealm &&
+                                        (e.key === 'Enter' || e.key === ' ')
+                                      ) {
+                                        e.preventDefault();
+                                        onSelectPlayer(parentRealm);
+                                      }
+                                    }}
+                                    className={`w-full px-2 sm:px-2.5 py-1.5 sm:py-2 rounded-lg bg-slate-900/90 border border-slate-800 text-left text-[11px] transition space-y-1.5 ${
+                                      isInteractive
+                                        ? 'hover:border-slate-700 cursor-pointer'
+                                        : ''
+                                    }`}
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 min-w-0">
                                         <span className="font-semibold text-slate-100 truncate">
-                                          {playerName}
+                                          {guardTitle}
                                         </span>
                                         <span className="text-slate-400 shrink-0">
-                                          · {squad.category}
+                                          · {unitLabel}
                                         </span>
                                       </div>
 
@@ -339,7 +378,7 @@ export const DeepRingAccordion: React.FC<DeepRingAccordionProps> = ({
                                         ))}
                                       </div>
                                     )}
-                                  </button>
+                                  </div>
                                 );
                               })}
                             </div>
