@@ -3,7 +3,7 @@ import type { AspectId, FrontierDashboardData, NormalizedRealm } from '../types/
 import type { PlayerProfileMap } from '../utils/identity';
 import { AspectFilterBar } from './common/AspectFilterBar';
 import { DeepArmiesList } from './deep/DeepArmiesList';
-import { DeepRingAccordion } from './deep/DeepRingAccordion';
+import { DeepHexRadarMap } from './deep/DeepHexRadarMap';
 import { DeepSummaryBar } from './deep/DeepSummaryBar';
 
 interface DeepRadarViewProps {
@@ -47,9 +47,8 @@ export const DeepRadarView: React.FC<DeepRadarViewProps> = ({
         deepRealmsCount={data.deepRealmsCount ?? 0}
       />
 
-      <DeepRingAccordion
+      <DeepHexRadarMap
         deepSites={data.deepSites ?? []}
-        deepRealmsCount={data.deepRealmsCount ?? 0}
         selectedAspect={selectedAspect}
         realmByEntityId={realmByEntityId}
         profiles={profiles}
