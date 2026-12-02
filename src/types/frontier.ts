@@ -37,6 +37,7 @@ export interface GameSummary {
     season_days: number;
     heights: Record<string, number>;
     triumph_percents: Record<string, number>;
+    winner?: number | string | Array<number | string> | null;
     altars?: Record<string, number>;
     altar_threshold?: number;
   };

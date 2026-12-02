@@ -10,7 +10,12 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import type { AspectId, FrontierDashboardData, NormalizedRealm } from '../types/frontier';
+import type {
+  AspectId,
+  FrontierDashboardData,
+  GameSummary,
+  NormalizedRealm,
+} from '../types/frontier';
 import { ASPECT_META, formatNumber } from '../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
 
@@ -38,9 +43,50 @@ const TRIUMPH_STAGES = [
   {
     height: '10,000',
     name: 'Victory',
-    perk: 'Ends season & splits 100,000 LORDS bonus if tied on same tick',
+    perk: 'Ends season & awards 100,000 LORDS bonus only to finishing Aspect(s) (split if tied on same tick)',
   },
 ];
+
+function resolveFinishWinners(
+  rawWinner: GameSummary['aspect_race']['winner'],
+  standings: Array<{ id: AspectId; height: number }>,
+  finishHeight: number
+): Set<AspectId> {
+  const winners = new Set<AspectId>();
+
+  const tryAdd = (val: unknown) => {
+    if (val === null || val === undefined || val === '') return;
+    const num = Number(val);
+    if (num >= 1 && num <= 4 && Number.isInteger(num)) {
+      winners.add(num as AspectId);
+      return;
+    }
+    if (typeof val === 'string') {
+      const lower = val.trim().toLowerCase();
+      for (const id of [1, 2, 3, 4] as AspectId[]) {
+        if (ASPECT_META[id].name.toLowerCase() === lower) {
+          winners.add(id);
+        }
+      }
+    }
+  };
+
+  if (Array.isArray(rawWinner)) {
+    rawWinner.forEach(tryAdd);
+  } else {
+    tryAdd(rawWinner);
+  }
+
+  if (winners.size === 0 && finishHeight > 0) {
+    for (const st of standings) {
+      if (st.height >= finishHeight) {
+        winners.add(st.id);
+      }
+    }
+  }
+
+  return winners;
+}
 
 export const WarRoomView: React.FC<WarRoomViewProps> = ({
   data,
@@ -103,21 +149,39 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
     const maxHeight = list.reduce((max, item) => Math.max(max, item.height), 0);
     const leaders = maxHeight > 0 ? list.filter((item) => item.height === maxHeight) : [];
     const leaderIds = new Set(leaders.map((l) => l.id));
-    const finishBonusPerLeader = leaders.length > 0 ? 100_000 / leaders.length : 0;
+
+    // Release 38: The 100,000 LORDS Victory bonus is credited ONLY to the Aspect(s)
+    // that actually finish the Hyperstructure (via aspect_race.winner or reaching finishHeight),
+    // never to whichever Aspect merely leads in Height mid-season.
+    const finishWinners = resolveFinishWinners(
+      game.aspect_race.winner,
+      list,
+      finishHeight
+    );
+    const finishBonusPerWinner =
+      finishWinners.size > 0 ? 100_000 / finishWinners.size : 0;
 
     return list.map((item) => {
       const buildLords = Math.min(100_000, item.height * 10);
+      const isWinner = finishWinners.has(item.id);
       const isLeader = leaderIds.has(item.id);
-      const finishBonus = isLeader ? finishBonusPerLeader : 0;
+      const finishBonus = isWinner ? finishBonusPerWinner : 0;
       const memberSharePct = totalMembers > 0 ? (item.members / totalMembers) * 100 : 25;
       return {
         ...item,
         memberSharePct,
+        isWinner,
         isLeader,
+        finishBonus,
         projectedLordsPool: buildLords + finishBonus,
       };
     });
-  }, [game, realms]);
+  }, [game, realms, finishHeight]);
+
+  const hasFinishWinner = useMemo(
+    () => aspectStandings.some((st) => st.isWinner),
+    [aspectStandings]
+  );
 
   const standingByAspect = useMemo(() => {
     const map = new Map<AspectId, (typeof aspectStandings)[0]>();
@@ -256,10 +320,16 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                 {/* Top Row: Left-most Leader Pill + Aspect Title + Realms Pill | Top-Right LORDS */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    {st.isLeader && (
-                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center gap-1 font-bold">
-                        <Trophy className="h-3 w-3" /> Leader
+                    {st.isWinner ? (
+                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1 font-bold">
+                        <Trophy className="h-3 w-3" /> Winner
                       </span>
+                    ) : (
+                      st.isLeader && (
+                        <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center gap-1 font-bold">
+                          <Trophy className="h-3 w-3" /> Leader
+                        </span>
+                      )
                     )}
                     <span className={`text-sm sm:text-base font-bold ${st.meta.badgeText}`}>
                       {st.meta.name}
@@ -333,9 +403,16 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
       {/* Aspect Glory Standings Table */}
       <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
         <div className="p-3.5 sm:p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-          <h2 className="text-sm font-bold text-slate-100">
-            Glory Standings & Estimated LORDS
-          </h2>
+          <div>
+            <h2 className="text-sm font-bold text-slate-100">
+              Glory Standings & Estimated LORDS
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {hasFinishWinner
+                ? 'Includes Height built (10 LORDS/Height) + 100,000 LORDS Victory bonus to the finishing Aspect.'
+                : 'Based on Height built so far (10 LORDS/Height); the 100,000 LORDS Victory bonus is credited only to the Aspect that finishes the Hyperstructure.'}
+            </p>
+          </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
             {/* Color-Matched Aspect Filter */}
