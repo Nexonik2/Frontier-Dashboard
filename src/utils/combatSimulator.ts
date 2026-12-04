@@ -58,6 +58,38 @@ export interface BattleSimulationResult {
   logs: AttackLogStep[];
 }
 
+export interface EncounterStepInput {
+  id: string;
+  label?: string;
+  defender: SimDefenderInput;
+  deepTicksBefore?: number;
+}
+
+export interface EncounterStepResult {
+  id: string;
+  stepNumber: number;
+  label: string;
+  bleedTicksBefore: number;
+  bleedLost: number;
+  startAttackerTroops: number;
+  result: BattleSimulationResult;
+}
+
+export interface BattleSequenceResult {
+  allVictory: boolean;
+  clearedCount: number;
+  totalSteps: number;
+  initialAttackerTroops: number;
+  finalSurvivingTroops: number;
+  totalTroopsLost: number;
+  totalLossPct: number;
+  totalBleedLost: number;
+  totalDefenderStartTroops: number;
+  totalDefenderDefeatedTroops: number;
+  totalAttacks: number;
+  steps: EncounterStepResult[];
+}
+
 export const DEFAULT_SIM_OATHS: SimCombatOaths = {
   power: false,
   giants: false,
@@ -345,5 +377,76 @@ export function simulateBattle(
     totalAttacks,
     recommended150Troops: Math.ceil(startDefenderTroops * 1.5),
     logs,
+  };
+}
+
+export function simulateBattleSequence(
+  attacker: SimAttackerInput,
+  encounters: EncounterStepInput[],
+  bleedPerTick = 0
+): BattleSequenceResult {
+  const initialTroops = Math.max(0, Math.round(attacker.troops));
+  let curTroops = initialTroops;
+  let clearedCount = 0;
+  let totalBleedLost = 0;
+  let totalDefenderStartTroops = 0;
+  let totalDefenderDefeatedTroops = 0;
+  let totalAttacks = 0;
+
+  const steps: EncounterStepResult[] = encounters.map((enc, idx) => {
+    const ticks = Math.max(0, Math.floor(enc.deepTicksBefore ?? 0));
+    const bleedLost =
+      idx > 0 && curTroops > 0 && ticks > 0 && bleedPerTick > 0
+        ? Math.min(curTroops, ticks * bleedPerTick)
+        : 0;
+    curTroops = Math.max(0, curTroops - bleedLost);
+    totalBleedLost += bleedLost;
+
+    const startAttackerTroops = curTroops;
+    const res = simulateBattle(
+      {
+        ...attacker,
+        troops: startAttackerTroops,
+      },
+      enc.defender
+    );
+
+    if (res.victory) {
+      clearedCount += 1;
+    }
+
+    curTroops = res.attackerSurvivingTroops;
+    totalDefenderStartTroops += res.defenderStartTroops;
+    totalDefenderDefeatedTroops += res.defenderTroopsLost;
+    totalAttacks += res.totalAttacks;
+
+    return {
+      id: enc.id,
+      stepNumber: idx + 1,
+      label: enc.label?.trim() || getUnitDisplayName(enc.defender.unit),
+      bleedTicksBefore: ticks,
+      bleedLost,
+      startAttackerTroops,
+      result: res,
+    };
+  });
+
+  const totalTroopsLost = initialTroops - curTroops;
+  const totalLossPct =
+    initialTroops > 0 ? (totalTroopsLost / initialTroops) * 100 : 0;
+
+  return {
+    allVictory: encounters.length > 0 && clearedCount === encounters.length,
+    clearedCount,
+    totalSteps: encounters.length,
+    initialAttackerTroops: initialTroops,
+    finalSurvivingTroops: curTroops,
+    totalTroopsLost,
+    totalLossPct,
+    totalBleedLost,
+    totalDefenderStartTroops,
+    totalDefenderDefeatedTroops,
+    totalAttacks,
+    steps,
   };
 }

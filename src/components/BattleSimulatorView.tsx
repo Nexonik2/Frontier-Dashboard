@@ -4,8 +4,11 @@ import {
   ArrowDown,
   CheckCircle2,
   ChevronDown,
+  Plus,
   RotateCcw,
+  SlidersHorizontal,
   Swords,
+  X,
 } from 'lucide-react';
 import type { FrontierDashboardData } from '../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
@@ -13,13 +16,16 @@ import {
   ASPECT_META,
   formatNumber,
   normalizeTroopCategory,
+  VITRIOL_OATH_BIT,
 } from '../utils/parsers';
 import {
+  calcDeepBleedPerTick,
   DEFAULT_SIM_OATHS,
   getUnitDisplayName,
   getUnitMark,
   oathsMaskToSimOaths,
-  simulateBattle,
+  simulateBattleSequence,
+  type EncounterStepInput,
   type PlayerUnitType,
   type SimCombatOaths,
   type SimUnitType,
@@ -29,6 +35,21 @@ import { InfoPopover } from './common/InfoPopover';
 interface BattleSimulatorViewProps {
   data: FrontierDashboardData;
   profiles: PlayerProfileMap;
+}
+
+interface EncounterDraft {
+  id: string;
+  selectedLiveTargetKey: string;
+  customLabel?: string;
+  defMode: 'structure' | 'beast';
+  defPlayerUnit: PlayerUnitType;
+  defBeastMark: 'Melee' | 'Ranged';
+  defTroops: number;
+  defOaths: SimCombatOaths;
+  defBladePct: number;
+  defWardPct: number;
+  inDeep: boolean;
+  deepTicksBefore: number;
 }
 
 const PLAYER_UNITS: Array<{ unit: PlayerUnitType; label: string; mark: 'Melee' | 'Ranged' }> = [
@@ -57,6 +78,38 @@ const DEFENDER_OATHS: Array<{
   { key: 'power', label: 'Power', effect: '+20% DMG' },
 ];
 
+let encounterSeqCounter = 1;
+function nextEncounterId(): string {
+  encounterSeqCounter += 1;
+  return `enc-${encounterSeqCounter}`;
+}
+
+function createDefaultEncounter(
+  overrides: Partial<EncounterDraft> = {}
+): EncounterDraft {
+  return {
+    id: nextEncounterId(),
+    selectedLiveTargetKey: '',
+    defMode: 'beast',
+    defPlayerUnit: 'Knight',
+    defBeastMark: 'Melee',
+    defTroops: 10000,
+    defOaths: { ...DEFAULT_SIM_OATHS },
+    defBladePct: 0,
+    defWardPct: 0,
+    inDeep: true,
+    deepTicksBefore: 0,
+    ...overrides,
+  };
+}
+
+function normalizeToPlayerUnit(rawCategory: string): PlayerUnitType {
+  const normCat = normalizeTroopCategory(rawCategory);
+  if (normCat === 'Archer') return 'Archer';
+  if (normCat === 'Scout') return 'Scout';
+  return 'Knight';
+}
+
 export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
   data,
   profiles,
@@ -67,20 +120,19 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
   const [attOaths, setAttOaths] = useState<SimCombatOaths>({ ...DEFAULT_SIM_OATHS });
   const [attBladePct, setAttBladePct] = useState<number>(0);
   const [attWardPct, setAttWardPct] = useState<number>(0);
+  const [attHasVitriol, setAttHasVitriol] = useState<boolean>(false);
+  const [attAntidoteTier, setAttAntidoteTier] = useState<number>(0);
   const [adjAllyTroops, setAdjAllyTroops] = useState<number>(0);
   const [adjAllyUnit, setAdjAllyUnit] = useState<PlayerUnitType>('Knight');
 
-  // Defender state (1v1: Deep Structure guard vs Beast Site)
-  const [defMode, setDefMode] = useState<'structure' | 'beast'>('beast');
-  const [defPlayerUnit, setDefPlayerUnit] = useState<PlayerUnitType>('Knight');
-  const [defBeastMark, setDefBeastMark] = useState<'Melee' | 'Ranged'>('Melee');
-  const [defTroops, setDefTroops] = useState<number>(10000);
-  const [defOaths, setDefOaths] = useState<SimCombatOaths>({ ...DEFAULT_SIM_OATHS });
-  const [defBladePct, setDefBladePct] = useState<number>(0);
-  const [defWardPct, setDefWardPct] = useState<number>(0);
+  // Encounter queue state (defaults to 1 encounter for clean 1v1 UX)
+  const [encounters, setEncounters] = useState<EncounterDraft[]>(() => [
+    createDefaultEncounter({ id: 'enc-1' }),
+  ]);
+  const [activeEncounterIdx, setActiveEncounterIdx] = useState<number>(0);
 
   const [selectedLiveArmyId, setSelectedLiveArmyId] = useState<string>('');
-  const [selectedLiveTargetKey, setSelectedLiveTargetKey] = useState<string>('');
+  const [advancedMode, setAdvancedMode] = useState<boolean>(false);
   const [showCombatLog, setShowCombatLog] = useState<boolean>(false);
 
   // Track visibility of Column 3 Outcome card on mobile/tablet (< 1024px)
@@ -102,6 +154,15 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     return () => observer.disconnect();
   }, []);
 
+  const safeActiveIdx = Math.min(activeEncounterIdx, Math.max(0, encounters.length - 1));
+  const activeEncounter = encounters[safeActiveIdx] ?? encounters[0];
+
+  const updateActiveEncounter = (patch: Partial<EncounterDraft>) => {
+    setEncounters((prev) =>
+      prev.map((enc, idx) => (idx === safeActiveIdx ? { ...enc, ...patch } : enc))
+    );
+  };
+
   const realmByEntityId = useMemo(() => {
     const map = new Map<string, (typeof data.realms)[0]>();
     for (const r of data.realms) map.set(r.entityId, r);
@@ -116,6 +177,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     const options: Array<{
       key: string;
       label: string;
+      shortLabel: string;
       guard: (typeof data.deepSites)[0]['guards'][0];
     }> = [];
 
@@ -123,17 +185,20 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
       if (site.isBeastGuarded || site.guards.length === 0) continue;
       // Last-joined guard (highest slot) engages first
       const reversed = [...site.guards].sort((a, b) => b.slot - a.slot);
+      const siteTitle = site.isHeart ? 'The Heart' : site.kindName;
       reversed.forEach((g, idx) => {
-        const parentRealm = realmByEntityId.get(g.realmEntityId);
+        const parentRealm =
+          g.realmEntityId !== '0x0' ? realmByEntityId.get(g.realmEntityId) : undefined;
+        const aspectMeta = ASPECT_META[g.aspectId];
         const ownerName = parentRealm
           ? formatPlayerIdentity(parentRealm, profiles).primaryName
-          : `Realm #${g.realmId}`;
-        const aspectMeta = ASPECT_META[g.aspectId];
+          : `${aspectMeta.name} Guard · Slot #${g.slot}`;
         const isFront = idx === 0;
         const unitLabel = normalizeTroopCategory(g.category);
         options.push({
           key: `guard:${g.explorerId}`,
-          label: `#${site.siteNumber} ${site.kindName} · ${ownerName} (${aspectMeta.name}) · ${unitLabel} (${formatNumber(g.troops)})${isFront ? ' [Front Guard]' : ''}`,
+          label: `#${site.siteNumber} ${siteTitle} · ${ownerName} · ${unitLabel} (${formatNumber(g.troops)})${isFront ? ' [Front]' : ''}`,
+          shortLabel: `#${site.siteNumber} ${unitLabel} (S${g.slot})`,
           guard: g,
         });
       });
@@ -142,138 +207,285 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     return options;
   }, [data.deepSites, realmByEntityId, profiles]);
 
+  const liveDeepSiteSweepOptions = useMemo(() => {
+    return data.deepSites
+      .filter((s) => !s.isBeastGuarded && s.guards.length > 1 && s.controllingAspect)
+      .map((site) => {
+        const aspectName = ASPECT_META[site.controllingAspect!].name;
+        const siteTitle = site.isHeart ? 'The Heart' : site.kindName;
+        return {
+          key: `site:${site.entityId}`,
+          label: `#${site.siteNumber} ${siteTitle} · ${aspectName} (${site.guards.length} squads, ${formatNumber(site.guardTroops)})`,
+          site,
+        };
+      });
+  }, [data.deepSites]);
+
+  const liveBeastDeepSiteOptions = useMemo(() => {
+    const options: Array<{
+      key: string;
+      label: string;
+      shortLabel: string;
+      mark: 'Melee' | 'Ranged';
+      troops: number;
+    }> = [];
+
+    for (const site of data.deepSites) {
+      if (!site.isBeastGuarded || site.beastGuards.length === 0) continue;
+      const siteTitle = site.isHeart ? 'The Heart' : site.kindName;
+      for (const b of site.beastGuards) {
+        options.push({
+          key: `live-beast:${site.entityId}:${b.slot}`,
+          label: `#${site.siteNumber} ${siteTitle} · ${b.combatMark} Beast (${formatNumber(b.troops)})`,
+          shortLabel: `#${site.siteNumber} ${b.combatMark} Beast`,
+          mark: b.combatMark,
+          troops: Math.round(b.troops),
+        });
+      }
+    }
+
+    return options;
+  }, [data.deepSites]);
+
   const handleLoadLiveArmy = (explorerId: string) => {
     setSelectedLiveArmyId(explorerId);
     if (!explorerId) return;
     const army = data.armies.find((a) => a.explorerId === explorerId);
     if (!army) return;
 
-    const normCat = normalizeTroopCategory(army.category);
-    const unit: PlayerUnitType =
-      normCat === 'Archer'
-        ? 'Archer'
-        : normCat === 'Scout'
-          ? 'Scout'
-          : 'Knight';
-
-    setAttUnit(unit);
+    setAttUnit(normalizeToPlayerUnit(army.category));
     setAttTroops(Math.round(army.troops));
     setAttOaths(oathsMaskToSimOaths(army.oathsMask));
     setAttBladePct(army.damageBoostPct);
     setAttWardPct(army.defenseBoostPct);
+    setAttHasVitriol((army.oathsMask & (1 << VITRIOL_OATH_BIT)) !== 0);
+    setAttAntidoteTier(army.antidoteTier ?? 0);
   };
 
   const handleLoadLiveTarget = (key: string) => {
-    setSelectedLiveTargetKey(key);
-    if (!key) return;
+    if (!key) {
+      updateActiveEncounter({ selectedLiveTargetKey: '', customLabel: undefined });
+      return;
+    }
+
+    if (key.startsWith('site:')) {
+      const match = liveDeepSiteSweepOptions.find((o) => o.key === key);
+      if (!match) return;
+      const orderedGuards = [...match.site.guards].sort((a, b) => b.slot - a.slot);
+      const siteTitle = match.site.isHeart ? 'Heart' : match.site.kindName;
+      const sweptEncounters: EncounterDraft[] = orderedGuards.map((g) =>
+        createDefaultEncounter({
+          selectedLiveTargetKey: `guard:${g.explorerId}`,
+          customLabel: `#${match.site.siteNumber} ${siteTitle} S${g.slot}`,
+          defMode: 'structure',
+          defPlayerUnit: normalizeToPlayerUnit(g.category),
+          defTroops: Math.round(g.troops),
+          defOaths: oathsMaskToSimOaths(g.oathsMask),
+          defBladePct: g.damageBoostPct,
+          defWardPct: g.defenseBoostPct,
+          inDeep: true,
+          deepTicksBefore: 0,
+        })
+      );
+      setEncounters(sweptEncounters);
+      setActiveEncounterIdx(0);
+      return;
+    }
 
     if (key.startsWith('guard:')) {
       const match = liveDeepGuardOptions.find((o) => o.key === key);
       if (!match) return;
       const g = match.guard;
-      const normCat = normalizeTroopCategory(g.category);
-      const unit: PlayerUnitType =
-        normCat === 'Archer'
-          ? 'Archer'
-          : normCat === 'Scout'
-            ? 'Scout'
-            : 'Knight';
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: match.shortLabel,
+        defMode: 'structure',
+        defPlayerUnit: normalizeToPlayerUnit(g.category),
+        defTroops: Math.round(g.troops),
+        defOaths: oathsMaskToSimOaths(g.oathsMask),
+        defBladePct: g.damageBoostPct,
+        defWardPct: g.defenseBoostPct,
+        inDeep: true,
+      });
+      return;
+    }
 
-      setDefMode('structure');
-      setDefPlayerUnit(unit);
-      setDefTroops(Math.round(g.troops));
-      setDefOaths(oathsMaskToSimOaths(g.oathsMask));
-      setDefBladePct(g.damageBoostPct);
-      setDefWardPct(g.defenseBoostPct);
+    if (key.startsWith('live-beast:')) {
+      const match = liveBeastDeepSiteOptions.find((o) => o.key === key);
+      if (!match) return;
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: match.shortLabel,
+        defMode: 'beast',
+        defBeastMark: match.mark,
+        defTroops: match.troops,
+        inDeep: true,
+      });
       return;
     }
 
     if (key === 'beast:deep-melee') {
-      setDefMode('beast');
-      setDefBeastMark('Melee');
-      setDefTroops(10000);
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: 'Deep Melee Beast',
+        defMode: 'beast',
+        defBeastMark: 'Melee',
+        defTroops: 10000,
+        inDeep: true,
+      });
     } else if (key === 'beast:deep-ranged') {
-      setDefMode('beast');
-      setDefBeastMark('Ranged');
-      setDefTroops(10000);
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: 'Deep Ranged Beast',
+        defMode: 'beast',
+        defBeastMark: 'Ranged',
+        defTroops: 10000,
+        inDeep: true,
+      });
     } else if (key === 'beast:camp-melee') {
-      setDefMode('beast');
-      setDefBeastMark('Melee');
-      setDefTroops(1300);
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: 'Camp Melee Beast',
+        defMode: 'beast',
+        defBeastMark: 'Melee',
+        defTroops: 1300,
+        inDeep: false,
+        deepTicksBefore: 0,
+      });
     } else if (key === 'beast:rift-ranged') {
-      setDefMode('beast');
-      setDefBeastMark('Ranged');
-      setDefTroops(1500);
+      updateActiveEncounter({
+        selectedLiveTargetKey: key,
+        customLabel: 'Rift Ranged Beast',
+        defMode: 'beast',
+        defBeastMark: 'Ranged',
+        defTroops: 1500,
+        inDeep: false,
+        deepTicksBefore: 0,
+      });
     }
+  };
+
+  const handleAddEncounter = () => {
+    if (encounters.length >= 6) return;
+    const nextEnc = createDefaultEncounter({
+      defMode: activeEncounter.defMode,
+      defBeastMark: activeEncounter.defBeastMark,
+      defPlayerUnit: activeEncounter.defPlayerUnit,
+      defTroops: activeEncounter.defTroops,
+      deepTicksBefore: 0,
+    });
+    const nextLen = encounters.length;
+    setEncounters((prev) => [...prev, nextEnc]);
+    setActiveEncounterIdx(nextLen);
+  };
+
+  const handleRemoveEncounter = (idx: number) => {
+    if (encounters.length <= 1) return;
+    setEncounters((prev) => prev.filter((_, i) => i !== idx));
+    setActiveEncounterIdx((prevIdx) => {
+      if (prevIdx > idx) return prevIdx - 1;
+      if (prevIdx === idx) return Math.max(0, idx - 1);
+      return prevIdx;
+    });
   };
 
   const handleReset = () => {
     setSelectedLiveArmyId('');
-    setSelectedLiveTargetKey('');
     setAttUnit('Archer');
     setAttTroops(15000);
     setAttOaths({ ...DEFAULT_SIM_OATHS });
     setAttBladePct(0);
     setAttWardPct(0);
+    setAttHasVitriol(false);
+    setAttAntidoteTier(0);
     setAdjAllyTroops(0);
-    setDefMode('beast');
-    setDefPlayerUnit('Knight');
-    setDefBeastMark('Melee');
-    setDefTroops(10000);
-    setDefOaths({ ...DEFAULT_SIM_OATHS });
-    setDefBladePct(0);
-    setDefWardPct(0);
+    setEncounters([createDefaultEncounter({ id: 'enc-1' })]);
+    setActiveEncounterIdx(0);
+    setShowCombatLog(false);
   };
 
-  const effectiveDefUnit: SimUnitType =
-    defMode === 'beast'
-      ? defBeastMark === 'Ranged'
-        ? 'BeastRanged'
-        : 'BeastMelee'
-      : defPlayerUnit;
-
-  const result = useMemo(
+  const bleedPerTick = useMemo(
     () =>
-      simulateBattle(
-        {
-          unit: attUnit,
-          troops: attTroops,
-          oaths: attOaths,
-          adjacentAllyTroops: adjAllyTroops,
-          adjacentAllyUnit: adjAllyUnit,
-          bladeBonusPct: attBladePct,
-          wardReductionPct: attWardPct,
-        },
-        {
-          mode: defMode,
-          unit: effectiveDefUnit,
-          troops: defTroops,
-          oaths: defOaths,
-          bladeBonusPct: defBladePct,
-          wardReductionPct: defWardPct,
-          isBeastWorldBane: data.worldBaneKind === 1,
-        }
-      ),
-    [
-      attUnit,
-      attTroops,
-      attOaths,
-      adjAllyTroops,
-      adjAllyUnit,
-      attBladePct,
-      attWardPct,
-      defMode,
-      effectiveDefUnit,
-      defTroops,
-      defOaths,
-      defBladePct,
-      defWardPct,
-      data.worldBaneKind,
-    ]
+      calcDeepBleedPerTick({
+        hasVitriol: attHasVitriol,
+        antidoteTier: attAntidoteTier,
+      }),
+    [attHasVitriol, attAntidoteTier]
   );
 
+  const sequenceResult = useMemo(() => {
+    const activeEncounters = advancedMode ? encounters : [activeEncounter];
+    const inputs: EncounterStepInput[] = activeEncounters.map((enc) => {
+      const effectiveDefUnit: SimUnitType =
+        enc.defMode === 'beast'
+          ? enc.defBeastMark === 'Ranged'
+            ? 'BeastRanged'
+            : 'BeastMelee'
+          : enc.defPlayerUnit;
+      const isTargetInDeep = enc.defMode === 'structure' || enc.inDeep;
+
+      return {
+        id: enc.id,
+        label: enc.customLabel,
+        deepTicksBefore: advancedMode && isTargetInDeep ? enc.deepTicksBefore : 0,
+        defender: {
+          mode: enc.defMode,
+          unit: effectiveDefUnit,
+          troops: enc.defTroops,
+          oaths: enc.defOaths,
+          bladeBonusPct: advancedMode ? enc.defBladePct : 0,
+          wardReductionPct: advancedMode ? enc.defWardPct : 0,
+          isBeastWorldBane: data.worldBaneKind === 1,
+        },
+      };
+    });
+
+    return simulateBattleSequence(
+      {
+        unit: attUnit,
+        troops: attTroops,
+        oaths: attOaths,
+        adjacentAllyTroops: adjAllyTroops,
+        adjacentAllyUnit: adjAllyUnit,
+        bladeBonusPct: advancedMode ? attBladePct : 0,
+        wardReductionPct: advancedMode ? attWardPct : 0,
+      },
+      inputs,
+      advancedMode ? bleedPerTick : 0
+    );
+  }, [
+    advancedMode,
+    activeEncounter,
+    encounters,
+    attUnit,
+    attTroops,
+    attOaths,
+    adjAllyTroops,
+    adjAllyUnit,
+    attBladePct,
+    attWardPct,
+    bleedPerTick,
+    data.worldBaneKind,
+  ]);
+
+  const isMultiFight = advancedMode && encounters.length > 1;
+  const activeStep = isMultiFight
+    ? (sequenceResult.steps[safeActiveIdx] ?? sequenceResult.steps[0])
+    : sequenceResult.steps[0];
+  const singleResult = activeStep.result;
+  const firstFailedStep = sequenceResult.steps.find((s) => !s.result.victory);
+  const isActiveEncounterInDeep =
+    activeEncounter.defMode === 'structure' || activeEncounter.inDeep;
+
+  const effectiveActiveDefUnit: SimUnitType =
+    activeEncounter.defMode === 'beast'
+      ? activeEncounter.defBeastMark === 'Ranged'
+        ? 'BeastRanged'
+        : 'BeastMelee'
+      : activeEncounter.defPlayerUnit;
+
   const attMark = getUnitMark(attUnit);
-  const defMark = getUnitMark(effectiveDefUnit);
+  const defMark = getUnitMark(effectiveActiveDefUnit);
   const strikeSummary =
     attMark === 'Ranged' && defMark === 'Melee'
       ? 'You strike first (Ranged vs Melee)'
@@ -293,25 +505,41 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           <Swords className="h-4 w-4 text-amber-400 shrink-0" />
           <h2 className="text-sm font-bold text-slate-100 truncate">Battle Simulator</h2>
           <InfoPopover
-            title="Combat Rules & Multipliers"
+            title="Combat Rules & Multi-Fight Chaining"
             align="left"
-            description="Base swing damage is round(2 × troops ÷ (both sides)^0.2). Knights deal 100% damage and take 10% less damage when guarding a Deep site (Protection Oath adds -25%). Archers deal 85% damage (Ranged, striking first vs. Melee); Scouts deal 70% damage."
+            description="Base swing damage is round(2 × troops ÷ (both sides)^0.2). Knights deal 100% damage and take 10% less when guarding a Deep site (Protection Oath adds -25%). Archers deal 85% damage (Ranged, striking first vs. Melee); Scouts deal 70% damage. Queue consecutive fights in Column 2 to carry surviving troops across multiple battles."
           />
         </div>
 
-        <button
-          type="button"
-          onClick={handleReset}
-          className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-300 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
-        >
-          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-          <span>Reset</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAdvancedMode((v) => !v)}
+            aria-pressed={advancedMode}
+            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              advancedMode
+                ? 'bg-amber-500/15 border-amber-500/45 text-amber-200'
+                : 'bg-slate-950 border-slate-800 hover:border-slate-700 text-slate-300'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+            <span>Advanced Mode</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleReset}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-300 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            <span>Reset</span>
+          </button>
+        </div>
       </div>
 
-      {/* 3-Column Desktop Layout (Attacker | Defender | Outcome) */}
+      {/* 3-Column Desktop Layout (Attacker | Defender Queue | Outcome) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4 items-start">
-        {/* COLUMN 1: Attacking Army (Troops -> Unit Type -> Oaths -> Relics) */}
+        {/* COLUMN 1: Attacking Army */}
         <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 space-y-4 min-w-0">
           <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row sm:items-center lg:items-stretch xl:items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
@@ -344,7 +572,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           {/* 1. Troops Count */}
           <div className="space-y-1.5">
             <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
-              Troops
+              {isMultiFight ? 'Starting Troops' : 'Troops'}
             </label>
             <input
               type="number"
@@ -445,53 +673,68 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
             )}
           </div>
 
-          {/* 4. Relics */}
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1 truncate">
-                Blade +DMG (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={200}
-                step={5}
-                value={attBladePct}
-                onChange={(e) => setAttBladePct(Math.max(0, Number(e.target.value)))}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
-              />
+          {/* 4. Relics (Advanced Mode) */}
+          {advancedMode && (
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1 truncate">
+                  Blade +DMG (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={200}
+                  step={5}
+                  value={attBladePct}
+                  onChange={(e) => setAttBladePct(Math.max(0, Number(e.target.value)))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1 truncate">
+                  Ward -DMG (%)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={90}
+                  step={5}
+                  value={attWardPct}
+                  onChange={(e) => setAttWardPct(Math.max(0, Number(e.target.value)))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
+                />
+              </div>
             </div>
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1 truncate">
-                Ward -DMG (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={90}
-                step={5}
-                value={attWardPct}
-                onChange={(e) => setAttWardPct(Math.max(0, Number(e.target.value)))}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
-              />
-            </div>
-          </div>
+          )}
         </section>
 
-        {/* COLUMN 2: Defending Army (Target Type -> Troops -> Unit Type -> Oaths -> Relics) */}
+        {/* COLUMN 2: Defending Army / Encounter Queue */}
         <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 space-y-4 min-w-0">
           <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row sm:items-center lg:items-stretch xl:items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 rounded-full bg-rose-400 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-100">Defending Army</h3>
+              <h3 className="text-sm font-bold text-slate-100">
+                {isMultiFight
+                  ? `Encounter Queue (${encounters.length})`
+                  : 'Defending Army'}
+              </h3>
             </div>
 
             <select
-              value={selectedLiveTargetKey}
+              value={activeEncounter.selectedLiveTargetKey}
               onChange={(e) => handleLoadLiveTarget(e.target.value)}
               className="w-full sm:w-52 lg:w-full xl:w-44 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-200 focus:outline-none focus:border-rose-500/50"
             >
               <option value="">Autofill live target…</option>
+              {advancedMode && liveDeepSiteSweepOptions.length > 0 && (
+                <optgroup label="Sweep Full Deep Site (Sequential)">
+                  {liveDeepSiteSweepOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {liveDeepGuardOptions.length > 0 && (
                 <optgroup label="Occupied Deep Site Guards">
                   {liveDeepGuardOptions.map((opt) => (
@@ -501,7 +744,16 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   ))}
                 </optgroup>
               )}
-              <optgroup label="Beast Sites">
+              {liveBeastDeepSiteOptions.length > 0 && (
+                <optgroup label="Beast-Guarded Deep Sites">
+                  {liveBeastDeepSiteOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Standard Beast Presets">
                 <option value="beast:deep-melee">Deep Beast · Melee (10,000)</option>
                 <option value="beast:deep-ranged">Deep Beast · Ranged (10,000)</option>
                 <option value="beast:camp-melee">Surface Camp · Melee (1,300)</option>
@@ -509,6 +761,160 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
               </optgroup>
             </select>
           </div>
+
+          {/* Encounter Queue Tabs (shown when 2+ consecutive fights are queued) */}
+          {isMultiFight && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {encounters.map((enc, idx) => {
+                const stepRes = sequenceResult.steps[idx];
+                const isActive = idx === safeActiveIdx;
+                const won = stepRes?.result.victory;
+                return (
+                  <div
+                    key={enc.id}
+                    className={`inline-flex items-center rounded-lg border text-[11px] font-semibold transition ${
+                      isActive
+                        ? 'bg-slate-800 border-rose-500/50 text-slate-100'
+                        : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveEncounterIdx(idx)}
+                      className="px-2.5 py-1 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          won ? 'bg-emerald-400' : 'bg-rose-400'
+                        }`}
+                      />
+                      <span>Fight {idx + 1}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveEncounter(idx)}
+                      aria-label={`Remove Fight ${idx + 1}`}
+                      className="pr-2 pl-0.5 py-1 text-slate-500 hover:text-rose-300 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+
+              {encounters.length < 6 && (
+                <button
+                  type="button"
+                  onClick={handleAddEncounter}
+                  className="px-2 py-1 rounded-lg border border-dashed border-slate-700 hover:border-slate-500 text-[11px] font-medium text-slate-300 inline-flex items-center gap-1 cursor-pointer transition"
+                >
+                  <Plus className="h-3 w-3" />
+                  <span>Add</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Optional Deep Travel Ticks Before Fight 2+ (Deep Targets Only) */}
+          {isMultiFight && safeActiveIdx > 0 && (
+            <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+              {activeEncounter.defMode === 'beast' && (
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-slate-400">Fight {safeActiveIdx + 1} Location</span>
+                  <div className="inline-flex rounded-md bg-slate-900 p-0.5 border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => updateActiveEncounter({ inDeep: true })}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition ${
+                        activeEncounter.inDeep
+                          ? 'bg-slate-800 text-amber-300'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      The Deep
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveEncounter({ inDeep: false, deepTicksBefore: 0 })
+                      }
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer transition ${
+                        !activeEncounter.inDeep
+                          ? 'bg-slate-800 text-slate-100'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      Surface
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {isActiveEncounterInDeep ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <label className="text-slate-300 font-medium">
+                      Deep ticks before Fight {safeActiveIdx + 1}
+                    </label>
+                    <div className="inline-flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={activeEncounter.deepTicksBefore}
+                        onChange={(e) =>
+                          updateActiveEncounter({
+                            deepTicksBefore: Math.max(0, Math.floor(Number(e.target.value))),
+                          })
+                        }
+                        className="w-16 px-2 py-1 rounded bg-slate-900 border border-slate-800 font-mono text-xs text-slate-100 text-right"
+                      />
+                      <span className="text-[10px] font-mono text-slate-400">
+                        (-{formatNumber(activeEncounter.deepTicksBefore * bleedPerTick)})
+                      </span>
+                    </div>
+                  </div>
+
+                  {activeEncounter.deepTicksBefore > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setAttHasVitriol((v) => !v)}
+                        className={`px-2 py-0.5 rounded border font-medium cursor-pointer transition ${
+                          attHasVitriol
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        Vitriol (-50/tick)
+                      </button>
+                      <label className="inline-flex items-center gap-1.5 text-slate-400">
+                        <span>Antidote</span>
+                        <select
+                          value={attAntidoteTier}
+                          onChange={(e) => setAttAntidoteTier(Number(e.target.value))}
+                          className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-200 font-mono"
+                        >
+                          {[0, 1, 2, 3, 4, 5].map((tier) => (
+                            <option key={tier} value={tier}>
+                              T{tier}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <span className="font-mono text-slate-400">
+                        {bleedPerTick}/tick
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-[10px] text-slate-400">
+                  Surface target — no Deep poison bleed applied before Fight {safeActiveIdx + 1}.
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 1. Target Type Switcher */}
           <div className="space-y-1.5">
@@ -518,9 +924,11 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
             <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-950 p-1 border border-slate-800">
               <button
                 type="button"
-                onClick={() => setDefMode('beast')}
+                onClick={() =>
+                  updateActiveEncounter({ defMode: 'beast', customLabel: undefined })
+                }
                 className={`py-1.5 px-2 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  defMode === 'beast'
+                  activeEncounter.defMode === 'beast'
                     ? 'bg-slate-800 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -529,9 +937,15 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setDefMode('structure')}
+                onClick={() =>
+                  updateActiveEncounter({
+                    defMode: 'structure',
+                    inDeep: true,
+                    customLabel: undefined,
+                  })
+                }
                 className={`py-1.5 px-2 rounded-md text-xs font-semibold transition cursor-pointer ${
-                  defMode === 'structure'
+                  activeEncounter.defMode === 'structure'
                     ? 'bg-slate-800 text-white'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
@@ -550,13 +964,17 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
               type="number"
               min={1}
               max={500000}
-              value={defTroops}
-              onChange={(e) => setDefTroops(Math.max(0, Number(e.target.value)))}
+              value={activeEncounter.defTroops}
+              onChange={(e) =>
+                updateActiveEncounter({
+                  defTroops: Math.max(0, Number(e.target.value)),
+                })
+              }
               className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 font-mono text-sm font-bold text-amber-300 focus:outline-none focus:border-rose-500/50"
             />
           </div>
 
-          {defMode === 'structure' ? (
+          {activeEncounter.defMode === 'structure' ? (
             <>
               {/* 3. Unit Type */}
               <div className="space-y-1.5">
@@ -564,7 +982,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                     Unit Type
                   </label>
-                  {defPlayerUnit === 'Knight' && (
+                  {activeEncounter.defPlayerUnit === 'Knight' && (
                     <span className="text-[10px] text-amber-300 font-medium truncate">
                       -10% guard DMG
                     </span>
@@ -572,12 +990,17 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {PLAYER_UNITS.map((u) => {
-                    const active = defPlayerUnit === u.unit;
+                    const active = activeEncounter.defPlayerUnit === u.unit;
                     return (
                       <button
                         key={u.unit}
                         type="button"
-                        onClick={() => setDefPlayerUnit(u.unit)}
+                        onClick={() =>
+                          updateActiveEncounter({
+                            defPlayerUnit: u.unit,
+                            customLabel: undefined,
+                          })
+                        }
                         className={`px-1.5 py-2 rounded-lg border text-center transition cursor-pointer min-w-0 ${
                           active
                             ? 'bg-rose-500/20 border-rose-500/50 text-rose-200'
@@ -599,13 +1022,18 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                 </label>
                 <div className="grid grid-cols-3 gap-1.5">
                   {DEFENDER_OATHS.map((o) => {
-                    const active = defOaths[o.key];
+                    const active = activeEncounter.defOaths[o.key];
                     return (
                       <button
                         key={o.key}
                         type="button"
                         onClick={() =>
-                          setDefOaths((prev) => ({ ...prev, [o.key]: !prev[o.key] }))
+                          updateActiveEncounter({
+                            defOaths: {
+                              ...activeEncounter.defOaths,
+                              [o.key]: !activeEncounter.defOaths[o.key],
+                            },
+                          })
                         }
                         className={`px-1.5 py-1.5 rounded-lg border text-center transition cursor-pointer min-w-0 ${
                           active
@@ -621,37 +1049,47 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                 </div>
               </div>
 
-              {/* 5. Relics */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1 truncate">
-                    Blade +DMG (%)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={200}
-                    step={5}
-                    value={defBladePct}
-                    onChange={(e) => setDefBladePct(Math.max(0, Number(e.target.value)))}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
-                  />
+              {/* 5. Relics (Advanced Mode) */}
+              {advancedMode && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1 truncate">
+                      Blade +DMG (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      step={5}
+                      value={activeEncounter.defBladePct}
+                      onChange={(e) =>
+                        updateActiveEncounter({
+                          defBladePct: Math.max(0, Number(e.target.value)),
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1 truncate">
+                      Ward -DMG (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={90}
+                      step={5}
+                      value={activeEncounter.defWardPct}
+                      onChange={(e) =>
+                        updateActiveEncounter({
+                          defWardPct: Math.max(0, Number(e.target.value)),
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="text-[11px] text-slate-400 block mb-1 truncate">
-                    Ward -DMG (%)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={90}
-                    step={5}
-                    value={defWardPct}
-                    onChange={(e) => setDefWardPct(Math.max(0, Number(e.target.value)))}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-xs text-slate-100"
-                  />
-                </div>
-              </div>
+              )}
             </>
           ) : (
             <>
@@ -662,12 +1100,17 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                 </label>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(['Melee', 'Ranged'] as const).map((mark) => {
-                    const active = defBeastMark === mark;
+                    const active = activeEncounter.defBeastMark === mark;
                     return (
                       <button
                         key={mark}
                         type="button"
-                        onClick={() => setDefBeastMark(mark)}
+                        onClick={() =>
+                          updateActiveEncounter({
+                            defBeastMark: mark,
+                            customLabel: undefined,
+                          })
+                        }
                         className={`px-2.5 py-2 rounded-lg border text-center transition cursor-pointer ${
                           active
                             ? 'bg-rose-500/20 border-rose-500/50 text-rose-200'
@@ -689,35 +1132,59 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
               )}
             </>
           )}
+
+          {/* Add Consecutive Fight CTA (Advanced Mode, single-fight state) */}
+          {advancedMode && !isMultiFight && (
+            <button
+              type="button"
+              onClick={handleAddEncounter}
+              className="w-full py-2 px-3 rounded-lg border border-dashed border-slate-700 hover:border-slate-500 bg-slate-950/40 text-xs font-medium text-slate-300 hover:text-slate-100 inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>Add Consecutive Fight</span>
+            </button>
+          )}
         </section>
 
-        {/* COLUMN 3: Battle Outcome (Visible side-by-side on PC) */}
+        {/* COLUMN 3: Battle Outcome (Single or Multi-Fight Overview) */}
         <section
           ref={outcomeRef}
           className={`rounded-xl border p-3.5 sm:p-4 space-y-3.5 shadow-sm min-w-0 ${
-            result.victory
+            (isMultiFight ? sequenceResult.allVictory : singleResult.victory)
               ? 'bg-emerald-950/20 border-emerald-500/40'
               : 'bg-rose-950/20 border-rose-500/40'
           }`}
         >
           {/* Outcome Verdict Header */}
           <div className="flex items-start gap-2.5 border-b border-slate-800/80 pb-3">
-            {result.victory ? (
+            {(isMultiFight ? sequenceResult.allVictory : singleResult.victory) ? (
               <CheckCircle2 className="h-5 w-5 text-emerald-400 shrink-0 mt-0.5" />
             ) : (
               <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
             )}
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-100">
-                {result.victory
-                  ? `Victory in ${result.totalAttacks} ${
-                      result.totalAttacks === 1 ? 'Attack' : 'Attacks'
-                    }`
-                  : `Defeat After ${result.totalAttacks} ${
-                      result.totalAttacks === 1 ? 'Attack' : 'Attacks'
-                    }`}
+                {isMultiFight
+                  ? sequenceResult.allVictory
+                    ? `All ${sequenceResult.totalSteps} Fights Won · ${sequenceResult.totalAttacks} Attacks`
+                    : `Stopped at Fight ${firstFailedStep?.stepNumber ?? 1} (${sequenceResult.clearedCount}/${sequenceResult.totalSteps} Cleared)`
+                  : singleResult.victory
+                    ? `Victory in ${singleResult.totalAttacks} ${
+                        singleResult.totalAttacks === 1 ? 'Attack' : 'Attacks'
+                      }`
+                    : `Defeat After ${singleResult.totalAttacks} ${
+                        singleResult.totalAttacks === 1 ? 'Attack' : 'Attacks'
+                      }`}
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">{strikeSummary}</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {isMultiFight
+                  ? `${formatNumber(sequenceResult.finalSurvivingTroops)} of ${formatNumber(sequenceResult.initialAttackerTroops)} troops survive${
+                      sequenceResult.totalBleedLost > 0
+                        ? ` (${formatNumber(sequenceResult.totalBleedLost)} poison)`
+                        : ''
+                    }`
+                  : strikeSummary}
+              </p>
             </div>
           </div>
 
@@ -725,40 +1192,139 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 sm:p-3 min-w-0">
               <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
-                Your {getUnitDisplayName(attUnit)}
+                {isMultiFight
+                  ? `Final ${getUnitDisplayName(attUnit)}`
+                  : `Your ${getUnitDisplayName(attUnit)}`}
               </div>
               <div
                 className={`text-base sm:text-lg font-bold font-mono mt-1 truncate ${
-                  result.victory ? 'text-emerald-300' : 'text-rose-300'
+                  (isMultiFight ? sequenceResult.allVictory : singleResult.victory)
+                    ? 'text-emerald-300'
+                    : 'text-rose-300'
                 }`}
               >
-                {formatNumber(result.attackerSurvivingTroops)}
+                {formatNumber(
+                  isMultiFight
+                    ? sequenceResult.finalSurvivingTroops
+                    : singleResult.attackerSurvivingTroops
+                )}
               </div>
               <div className="text-[10px] sm:text-[11px] font-mono text-slate-400 mt-0.5 truncate">
-                -{formatNumber(result.attackerTroopsLost)} ({result.attackerLossPct.toFixed(1)}%)
+                -
+                {formatNumber(
+                  isMultiFight
+                    ? sequenceResult.totalTroopsLost
+                    : singleResult.attackerTroopsLost
+                )}{' '}
+                (
+                {(isMultiFight
+                  ? sequenceResult.totalLossPct
+                  : singleResult.attackerLossPct
+                ).toFixed(1)}
+                %)
               </div>
             </div>
 
-            <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 sm:p-3 min-w-0">
-              <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
-                Enemy {getUnitDisplayName(effectiveDefUnit)}
+            {isMultiFight ? (
+              <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 sm:p-3 min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                  Total Enemies
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono text-slate-100 mt-1 truncate">
+                  {formatNumber(sequenceResult.totalDefenderDefeatedTroops)}
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                  / {formatNumber(sequenceResult.totalDefenderStartTroops)} across{' '}
+                  {sequenceResult.totalSteps}
+                </div>
               </div>
-              <div className="text-base sm:text-lg font-bold font-mono text-slate-100 mt-1 truncate">
-                {formatNumber(result.defenderSurvivingTroops)}
+            ) : (
+              <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5 sm:p-3 min-w-0">
+                <div className="text-[10px] sm:text-[11px] text-slate-400 truncate">
+                  Enemy {getUnitDisplayName(effectiveActiveDefUnit)}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono text-slate-100 mt-1 truncate">
+                  {formatNumber(singleResult.defenderSurvivingTroops)}
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                  -{formatNumber(singleResult.defenderTroopsLost)} /{' '}
+                  {formatNumber(singleResult.defenderStartTroops)}
+                </div>
               </div>
-              <div className="text-[10px] sm:text-[11px] font-mono text-slate-400 mt-0.5 truncate">
-                -{formatNumber(result.defenderTroopsLost)} / {formatNumber(result.defenderStartTroops)}
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* 1.5x Safe Benchmark Row */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-800 text-xs">
-            <span className="text-slate-400">1.5× Safe Benchmark</span>
-            <strong className="font-mono text-amber-300">
-              {formatNumber(result.recommended150Troops)} troops
-            </strong>
-          </div>
+          {/* Multi-Fight Survival Waterfall OR Single-Fight 1.5x Benchmark */}
+          {isMultiFight ? (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Fight Progression (click to inspect)
+              </div>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar pr-0.5">
+                {sequenceResult.steps.map((step, idx) => {
+                  const isSelected = idx === safeActiveIdx;
+                  return (
+                    <button
+                      key={step.id}
+                      type="button"
+                      onClick={() => setActiveEncounterIdx(idx)}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition cursor-pointer space-y-1 ${
+                        isSelected
+                          ? 'bg-slate-900 border-slate-600'
+                          : 'bg-slate-950/75 border-slate-800 hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-slate-200 truncate">
+                          #{step.stepNumber} {step.label}{' '}
+                          <span className="font-mono text-slate-400 font-normal">
+                            ({formatNumber(step.result.defenderStartTroops)})
+                          </span>
+                        </span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${
+                            step.result.victory
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-300'
+                          }`}
+                        >
+                          {step.result.victory
+                            ? `Win · ${step.result.totalAttacks}h`
+                            : 'Defeat'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                        <span className="text-slate-400">
+                          {formatNumber(step.startAttackerTroops)} →{' '}
+                          <strong
+                            className={
+                              step.result.victory ? 'text-emerald-300' : 'text-rose-300'
+                            }
+                          >
+                            {formatNumber(step.result.attackerSurvivingTroops)}
+                          </strong>
+                        </span>
+                        <span className="text-slate-500">
+                          -{formatNumber(step.result.attackerTroopsLost)}
+                          {step.bleedLost > 0
+                            ? ` · -${formatNumber(step.bleedLost)} poison`
+                            : ''}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950/80 border border-slate-800 text-xs">
+              <span className="text-slate-400">1.5× Safe Benchmark</span>
+              <strong className="font-mono text-amber-300">
+                {formatNumber(singleResult.recommended150Troops)} troops
+              </strong>
+            </div>
+          )}
 
           {/* Toggle Attack-by-Attack Table */}
           <div className="pt-0.5">
@@ -768,8 +1334,10 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
               className="w-full py-2 px-3 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-slate-700 text-xs font-semibold text-slate-200 flex items-center justify-between gap-2 transition cursor-pointer"
             >
               <span className="truncate">
-                {showCombatLog ? 'Hide' : 'Show'} Attack Breakdown ({result.logs.length}{' '}
-                {result.logs.length === 1 ? 'swing' : 'swings'})
+                {showCombatLog ? 'Hide' : 'Show'}{' '}
+                {isMultiFight ? `Fight ${activeStep.stepNumber} ` : ''}Attack Breakdown (
+                {activeStep.result.logs.length}{' '}
+                {activeStep.result.logs.length === 1 ? 'swing' : 'swings'})
               </span>
               <ChevronDown
                 className={`h-4 w-4 shrink-0 transition-transform ${
@@ -782,13 +1350,35 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
       </div>
 
       {/* Full-Width Expandable Swing-by-Swing Table */}
-      {showCombatLog && result.logs.length > 0 && (
+      {showCombatLog && activeStep.result.logs.length > 0 && (
         <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
-          <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-800">
+          <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Attack-by-Attack Breakdown ({result.logs.length}{' '}
-              {result.logs.length === 1 ? 'Swing' : 'Swings'})
+              {isMultiFight
+                ? `Fight ${activeStep.stepNumber} (${activeStep.label}) · `
+                : ''}
+              Attack-by-Attack Breakdown ({activeStep.result.logs.length}{' '}
+              {activeStep.result.logs.length === 1 ? 'Swing' : 'Swings'})
             </h4>
+
+            {isMultiFight && (
+              <div className="flex flex-wrap items-center gap-1">
+                {sequenceResult.steps.map((step, idx) => (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setActiveEncounterIdx(idx)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer transition ${
+                      idx === safeActiveIdx
+                        ? 'bg-slate-800 border-slate-600 text-slate-100'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    Fight {step.stepNumber}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto custom-scrollbar">
@@ -804,7 +1394,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70 font-mono">
-                {result.logs.map((step) => (
+                {activeStep.result.logs.map((step) => (
                   <tr key={step.attackNumber} className="whitespace-nowrap">
                     <td className="py-2 px-3 sm:px-4 text-slate-400">{step.attackNumber}</td>
                     <td className="py-2 px-3 sm:px-4 font-sans text-slate-300">
@@ -837,38 +1427,53 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
             type="button"
             onClick={scrollToOutcome}
             className={`w-full px-3 py-2.5 rounded-xl border backdrop-blur shadow-xl flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
-              result.victory
+              (isMultiFight ? sequenceResult.allVictory : singleResult.victory)
                 ? 'bg-slate-900/95 border-emerald-500/50 text-slate-100'
                 : 'bg-slate-900/95 border-rose-500/50 text-slate-100'
             }`}
           >
             <span className="inline-flex items-center gap-1.5 font-bold min-w-0">
-              {result.victory ? (
+              {(isMultiFight ? sequenceResult.allVictory : singleResult.victory) ? (
                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
               ) : (
                 <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
               )}
               <span className="truncate">
-                {result.victory
-                  ? `Win · ${result.totalAttacks} ${
-                      result.totalAttacks === 1 ? 'hit' : 'hits'
-                    }`
-                  : `Defeat · ${result.totalAttacks} ${
-                      result.totalAttacks === 1 ? 'hit' : 'hits'
-                    }`}
+                {isMultiFight
+                  ? sequenceResult.allVictory
+                    ? `All ${sequenceResult.totalSteps} Won · ${sequenceResult.totalAttacks} hits`
+                    : `${sequenceResult.clearedCount}/${sequenceResult.totalSteps} Cleared`
+                  : singleResult.victory
+                    ? `Win · ${singleResult.totalAttacks} ${
+                        singleResult.totalAttacks === 1 ? 'hit' : 'hits'
+                      }`
+                    : `Defeat · ${singleResult.totalAttacks} ${
+                        singleResult.totalAttacks === 1 ? 'hit' : 'hits'
+                      }`}
               </span>
             </span>
 
             <span className="inline-flex items-center gap-1.5 font-mono shrink-0">
               <span
                 className={`font-bold ${
-                  result.victory ? 'text-emerald-300' : 'text-rose-300'
+                  (isMultiFight ? sequenceResult.allVictory : singleResult.victory)
+                    ? 'text-emerald-300'
+                    : 'text-rose-300'
                 }`}
               >
-                {formatNumber(result.attackerSurvivingTroops)}
+                {formatNumber(
+                  isMultiFight
+                    ? sequenceResult.finalSurvivingTroops
+                    : singleResult.attackerSurvivingTroops
+                )}
               </span>
               <span className="text-[11px] text-slate-400">
-                (-{result.attackerLossPct.toFixed(0)}%)
+                (-
+                {(isMultiFight
+                  ? sequenceResult.totalLossPct
+                  : singleResult.attackerLossPct
+                ).toFixed(0)}
+                %)
               </span>
               <ArrowDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             </span>

@@ -51,11 +51,6 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
   ];
 
   const orderedAspects = [...strengthRankedRows].sort((a, b) => a.id - b.id);
-  const maxTierCount = orderedAspects.reduce(
-    (max, r) =>
-      Math.max(max, r.tiers.Settlement, r.tiers.City, r.tiers.Kingdom, r.tiers.Empire),
-    1
-  );
 
   const dayPoints = dailyActivity.map((entry) => {
     const count =
@@ -187,7 +182,7 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
               <h3 className="text-sm font-bold text-slate-100">Realm Tiers by Aspect</h3>
               <InfoPopover
                 title="Realm Tiers by Aspect"
-                description="Compares the number of settled Realms in each Castle tier (Settlement, City, Kingdom, Empire) across all four Aspects."
+                description="Compares the number of settled Realms in each Castle tier (Settlement, City, Kingdom, Empire) across all four Aspects. Each tier group uses its own independent vertical scale (relative to the highest Aspect in that tier) so smaller higher-tier counts remain easy to compare."
               />
             </div>
 
@@ -211,50 +206,71 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
           </div>
 
           <div className="pt-1">
-            <div className="h-36 grid grid-cols-4 gap-1.5 sm:gap-6 border-b border-slate-800 pb-1.5 px-0.5 sm:px-2">
-              {TIER_ORDER.map((tier) => (
-                <div
-                  key={tier}
-                  className="h-full flex items-end justify-center gap-1 sm:gap-2"
-                >
-                  {orderedAspects.map((row) => {
-                    const isHighlighted =
-                      selectedAspect === 'ALL' || selectedAspect === row.id;
-                    const count = row.tiers[tier];
-                    const heightPct =
-                      count > 0 ? Math.max(10, Math.round((count / maxTierCount) * 100)) : 4;
-                    return (
-                      <div
-                        key={row.id}
-                        className={`flex-1 max-w-[22px] h-full flex flex-col items-center justify-end gap-1 group transition-opacity duration-300 ${
-                          isHighlighted ? 'opacity-100' : 'opacity-25'
-                        }`}
-                        title={`${row.meta.name} ${tier}: ${count}`}
-                      >
-                        <span className="text-[10px] font-mono text-slate-300">{count}</span>
+            <div className="h-40 grid grid-cols-4 gap-1.5 sm:gap-6 border-b border-slate-800 pb-1.5 px-0.5 sm:px-2">
+              {TIER_ORDER.map((tier) => {
+                const tierMax = Math.max(
+                  1,
+                  ...orderedAspects.map((r) => r.tiers[tier])
+                );
+
+                return (
+                  <div
+                    key={tier}
+                    className="h-full flex items-end justify-center gap-1 sm:gap-2"
+                  >
+                    {orderedAspects.map((row) => {
+                      const isHighlighted =
+                        selectedAspect === 'ALL' || selectedAspect === row.id;
+                      const count = row.tiers[tier];
+                      const heightPct = count > 0 ? (count / tierMax) * 100 : 0;
+                      return (
                         <div
-                          style={{ height: `${heightPct}%` }}
-                          className={`w-full rounded-t-sm transition-all duration-500 ${
-                            count > 0 ? row.meta.barFill : 'bg-slate-800/60'
-                          } opacity-95 group-hover:opacity-100`}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                          key={row.id}
+                          className={`flex-1 max-w-[22px] h-full flex flex-col items-center justify-end gap-1 group transition-opacity duration-300 ${
+                            isHighlighted ? 'opacity-100' : 'opacity-25'
+                          }`}
+                          title={`${row.meta.name} ${tier}: ${count}`}
+                        >
+                          <span className="text-[10px] font-mono text-slate-300 shrink-0">
+                            {count}
+                          </span>
+                          <div className="flex-1 w-full flex items-end">
+                            <div
+                              style={{
+                                height: `${heightPct}%`,
+                                minHeight: count > 0 ? '4px' : '2px',
+                              }}
+                              className={`w-full rounded-t-sm transition-all duration-500 ${
+                                count > 0 ? row.meta.barFill : 'bg-slate-800/60'
+                              } opacity-95 group-hover:opacity-100`}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Tier X-Axis Labels */}
+            {/* Tier X-Axis Labels + Per-Tier Totals */}
             <div className="grid grid-cols-4 gap-1.5 sm:gap-6 px-0.5 sm:px-2 pt-1.5 text-center">
-              {TIER_ORDER.map((tier) => (
-                <span
-                  key={tier}
-                  className="text-[10px] sm:text-[11px] font-medium text-slate-300 truncate"
-                >
-                  {tier}
-                </span>
-              ))}
+              {TIER_ORDER.map((tier) => {
+                const tierTotal = orderedAspects.reduce(
+                  (sum, r) => sum + r.tiers[tier],
+                  0
+                );
+                return (
+                  <div key={tier} className="min-w-0">
+                    <span className="text-[10px] sm:text-[11px] font-medium text-slate-300 truncate block">
+                      {tier}{' '}
+                      <span className="text-slate-500 font-mono">
+                        ({formatNumber(tierTotal)})
+                      </span>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
