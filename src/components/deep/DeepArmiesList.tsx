@@ -98,7 +98,9 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                 const meta = ASPECT_META[army.aspectId];
                 const playerName = parentRealm
                   ? formatPlayerIdentity(parentRealm, profiles).primaryName
-                  : `Realm #${army.realmId}`;
+                  : army.guardingSiteNumber !== null
+                    ? `${meta.name} Guard${army.guardSlot ? ` · Slot #${army.guardSlot}` : ''}`
+                    : `Realm #${army.realmId}`;
                 const boosts = getActiveBoosts(army);
                 const guardedSite =
                   army.guardingSiteNumber !== null
@@ -114,7 +116,11 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                   <tr
                     key={army.explorerId}
                     onClick={() => parentRealm && onSelectPlayer(parentRealm)}
-                    className="hover:bg-slate-800/40 transition cursor-pointer"
+                    className={
+                      parentRealm
+                        ? 'hover:bg-slate-800/40 transition cursor-pointer'
+                        : 'transition'
+                    }
                   >
                     <td className="py-2.5 px-3 sm:px-4 font-semibold text-slate-100 whitespace-nowrap">
                       {playerName}

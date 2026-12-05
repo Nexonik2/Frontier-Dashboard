@@ -52,7 +52,9 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
             const armyAspectMeta = ASPECT_META[army.aspectId];
             const label = parent
               ? formatPlayerIdentity(parent, profiles).primaryName
-              : `Realm #${army.realmId}`;
+              : army.guardingSiteNumber !== null
+                ? `${armyAspectMeta.name} Guard${army.guardSlot ? ` · Slot #${army.guardSlot}` : ''}`
+                : `Realm #${army.realmId}`;
             const strengthPct =
               strongestArmyTroops > 0
                 ? Math.max(4, (army.troops / strongestArmyTroops) * 100)
@@ -61,8 +63,12 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
             return (
               <button
                 key={army.explorerId}
+                type="button"
+                disabled={!parent}
                 onClick={() => parent && onSelectPlayer(parent)}
-                className="w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 hover:border-slate-700 text-left text-xs transition cursor-pointer space-y-2"
+                className={`w-full p-2.5 rounded-lg bg-slate-950/60 border border-slate-800/80 text-left text-xs transition space-y-2 ${
+                  parent ? 'hover:border-slate-700 cursor-pointer' : 'cursor-default'
+                }`}
               >
                 <div className="flex items-start sm:items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">

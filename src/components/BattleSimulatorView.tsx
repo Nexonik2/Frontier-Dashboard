@@ -256,7 +256,9 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
   }, [data.realms]);
 
   const sortedLiveArmies = useMemo(() => {
-    return [...data.armies].sort((a, b) => b.troops - a.troops);
+    return [...data.armies]
+      .filter((a) => a.guardingSiteNumber === null)
+      .sort((a, b) => b.troops - a.troops);
   }, [data.armies]);
 
   const liveDeepGuardOptions = useMemo(() => {

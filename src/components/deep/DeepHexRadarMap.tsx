@@ -794,10 +794,9 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                       squad.realmEntityId !== '0x0'
                         ? realmByEntityId.get(squad.realmEntityId)
                         : undefined;
-                    const aspectLabel = ASPECT_META[squad.aspectId].name;
                     const guardTitle = parentRealm
                       ? formatPlayerIdentity(parentRealm, profiles).primaryName
-                      : `${aspectLabel} Guard · Slot #${squad.slot}`;
+                      : `Guard · Slot #${squad.slot}`;
                     const unitLabel = normalizeTroopCategory(squad.category);
                     const boosts = formatBoostBadges(squad);
                     const isInteractive = Boolean(parentRealm);

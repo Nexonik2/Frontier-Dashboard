@@ -193,7 +193,9 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       const m = ASPECT_META[id];
       const members = realms.filter((r) => r.aspectId === id);
       const aspectArmies = armies.filter((a) => a.aspectId === id);
-      const playersFielded = new Set(aspectArmies.map((a) => a.realmEntityId)).size;
+      const playersFielded = new Set(
+        aspectArmies.filter((a) => a.realmEntityId !== '0x0').map((a) => a.realmEntityId)
+      ).size;
 
       let knights = 0;
       let crossbows = 0;
@@ -295,7 +297,9 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       scopedArmies,
       priorActive,
       baneLiftTarget: Math.max(1, Math.ceil(priorActive * 0.25)),
-      fieldedPlayerCount: new Set(scopedArmies.map((a) => a.realmEntityId)).size,
+      fieldedPlayerCount: new Set(
+        scopedArmies.filter((a) => a.realmEntityId !== '0x0').map((a) => a.realmEntityId)
+      ).size,
       unitCounts,
       totalTroops: scopedArmies.reduce((sum, a) => sum + a.troops, 0),
       tierBreakdown: {

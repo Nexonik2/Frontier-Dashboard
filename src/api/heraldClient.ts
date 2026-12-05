@@ -603,6 +603,39 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   const deepSiteLookup = new Map<string, NormalizedDeepSite>();
   for (const site of deepSites) {
     deepSiteLookup.set(site.entityId, site);
+
+    // Include garrisoned player Deep site Guard squads in `armies` so Deep & Aspect
+    // deployed strength, troop composition, and Deep Armies lists reflect full standing forces
+    // (in Release 38, garrisoned troops move out of ExplorerTroops into Guard rows).
+    if (site.controllingAspect !== null && site.guards.length > 0) {
+      for (const g of site.guards) {
+        armies.push({
+          explorerId: g.explorerId,
+          realmEntityId: g.realmEntityId,
+          realmId: g.realmId,
+          ownerWallet: g.ownerWallet,
+          aspectId: g.aspectId,
+          category: g.category,
+          tier: g.tier,
+          troops: g.troops,
+          inDeep: true,
+          inEthereal: false,
+          guardingSiteNumber: site.siteNumber,
+          guardSlot: g.slot,
+          battleCooldownEnd: 0,
+          oathsMask: g.oathsMask,
+          oaths: g.oaths,
+          antidoteTier: g.antidoteTier,
+          hasDamageBoost: g.damageBoostPct > 0,
+          hasDefenseBoost: g.defenseBoostPct > 0,
+          hasStaminaBoost: g.staminaBoostPct > 0,
+          damageBoostPct: g.damageBoostPct,
+          defenseBoostPct: g.defenseBoostPct,
+          staminaBoostPct: g.staminaBoostPct,
+          exploreBoostPct: g.exploreBoostPct,
+        });
+      }
+    }
   }
 
   // DeepDay multi-day expansion & Aspect activity tracker
@@ -655,13 +688,27 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     .sort((a, b) => a[0] - b[0])
     .map(([day, byAspect]) => ({ day, byAspect }));
 
-  const altarBars: Record<AspectId, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const altarBars: Record<AspectId, number> = {
+    1: Number(game.aspect_race.altars?.['1'] ?? 0),
+    2: Number(game.aspect_race.altars?.['2'] ?? 0),
+    3: Number(game.aspect_race.altars?.['3'] ?? 0),
+    4: Number(game.aspect_race.altars?.['4'] ?? 0),
+  };
   for (const row of modelMap.get('AltarBar') ?? []) {
     const asp = Number(parseBigIntSafe(row.value.aspect)) as AspectId;
     if (asp >= 1 && asp <= 4) {
-      altarBars[asp] = Number(
-        parseBigIntSafe(row.value.points ?? row.value.bar ?? row.value.value ?? row.value.amount)
+      const charge = Number(
+        parseBigIntSafe(
+          row.value.charge ??
+            row.value.points ??
+            row.value.bar ??
+            row.value.value ??
+            row.value.amount
+        )
       );
+      if (charge > altarBars[asp]) {
+        altarBars[asp] = charge;
+      }
     }
   }
 
