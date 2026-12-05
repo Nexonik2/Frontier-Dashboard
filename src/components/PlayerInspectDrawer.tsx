@@ -22,6 +22,8 @@ import type {
   NormalizedRealm,
 } from '../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
+import { AspectEmblem } from './common/AspectEmblem';
+import { GameIcon, getUnitIconName } from './common/GameIcon';
 import {
   ASPECT_META,
   formatFullTimestamp,
@@ -205,16 +207,19 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
   const isBaneQuest = hasWorldBane || hasTeamBane;
 
   const todayQuest = playerState?.today_quest ?? null;
-  const questTarget = todayQuest?.target ?? realm.level + 1;
+  const questTarget =
+    todayQuest && todayQuest.target > 0 ? todayQuest.target : null;
   const isQuestComplete =
     realm.questCompletedLevel > 0 ||
     realm.questLaborGranted > 0 ||
     realm.questEssenceGranted > 0 ||
-    (todayQuest !== null && todayQuest.progress >= questTarget) ||
-    realm.questProgress >= questTarget;
+    (questTarget !== null && todayQuest !== null && todayQuest.progress >= questTarget);
 
   const rawProgress = Math.max(realm.questProgress, todayQuest?.progress ?? 0);
-  const questProgress = isQuestComplete ? Math.max(rawProgress, questTarget) : rawProgress;
+  const questProgress =
+    isQuestComplete && questTarget !== null
+      ? Math.max(rawProgress, questTarget)
+      : rawProgress;
 
   const computedReward = Math.round(baseQuestReward * questMultiplier);
   const questLaborReward =
@@ -228,8 +233,13 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
       ? realm.questEssenceGranted
       : questLaborReward;
 
-  const questPct =
-    questTarget > 0 ? Math.min(100, Math.round((questProgress / questTarget) * 100)) : 0;
+  const questPct = isQuestComplete
+    ? 100
+    : questTarget !== null
+      ? Math.min(99, Math.round((questProgress / questTarget) * 100))
+      : questProgress > 0
+        ? 35
+        : 0;
 
   const handleCopyAddress = async () => {
     try {
@@ -280,9 +290,10 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
               >
-                {meta.name}
+                <AspectEmblem aspectId={realm.aspectId} size="xs" />
+                <span>{meta.name}</span>
               </span>
               <span className="text-xs text-slate-300 font-medium">
                 Realm #{realm.realmId} · {realm.tierName}
@@ -307,7 +318,7 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
               )}
             </div>
 
-            <h2 className="text-xl font-bold text-slate-100 mt-2">
+            <h2 className="font-display text-xl font-bold tracking-wide text-slate-100 mt-2">
               {identity.primaryName}
             </h2>
 
@@ -396,7 +407,9 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
                   isQuestComplete ? 'text-emerald-300' : 'text-sky-300'
                 }`}
               >
-                {formatNumber(questProgress)} / {formatNumber(questTarget)}
+                {questTarget !== null
+                  ? `${formatNumber(questProgress)} / ${formatNumber(questTarget)}`
+                  : formatNumber(questProgress)}
               </span>
             </div>
 
@@ -413,10 +426,26 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
               />
             </div>
 
-            <div className="text-[11px] text-slate-400">
-              Reward: {formatNumber(questLaborReward)} Labor •{' '}
-              {formatNumber(questEssenceReward)} Essence
-              {hasFragmentBoost && ' • +20 Fragments'}
+            <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>Reward:</span>
+              <span className="inline-flex items-center gap-1 font-mono text-slate-200">
+                <GameIcon name="labor" size="xs" />
+                {formatNumber(questLaborReward)} Labor
+              </span>
+              <span className="text-slate-600">•</span>
+              <span className="inline-flex items-center gap-1 font-mono text-slate-200">
+                <GameIcon name="essence" size="xs" />
+                {formatNumber(questEssenceReward)} Essence
+              </span>
+              {hasFragmentBoost && (
+                <>
+                  <span className="text-slate-600">•</span>
+                  <span className="inline-flex items-center gap-1 font-mono text-slate-200">
+                    <GameIcon name="fragment" size="xs" />
+                    +20 Fragments
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -439,8 +468,9 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
                     key={army.explorerId}
                     className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
                   >
-                    <div className="font-semibold text-slate-100">
-                      {formatPluralUnit(army.category)}{' '}
+                    <div className="font-semibold text-slate-100 inline-flex items-center gap-2">
+                      <GameIcon name={getUnitIconName(army.category)} size="xs" />
+                      <span>{formatPluralUnit(army.category)}</span>
                       <span className="font-mono font-normal text-slate-300">
                         ({formatNumber(army.troops)} troops)
                       </span>

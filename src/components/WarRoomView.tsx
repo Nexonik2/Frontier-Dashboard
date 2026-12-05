@@ -3,10 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  Award,
-  Coins,
   Info,
-  Swords,
   Trophy,
   X,
 } from 'lucide-react';
@@ -18,6 +15,9 @@ import type {
 } from '../types/frontier';
 import { ASPECT_META, formatNumber } from '../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
+import { AspectEmblem } from './common/AspectEmblem';
+import { AspectTopGlow, getAspectTopBorderStyle } from './common/AspectGlow';
+import { InfoPopover } from './common/InfoPopover';
 
 interface WarRoomViewProps {
   data: FrontierDashboardData;
@@ -215,24 +215,24 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
   const renderSortIcon = (field: SortField) => {
     if (sortBy !== field) return <ArrowUpDown className="h-3.5 w-3.5 text-slate-500" />;
     return sortDir === 'desc' ? (
-      <ArrowDown className="h-3.5 w-3.5 text-sky-400" />
+      <ArrowDown className="h-3.5 w-3.5 text-[#d4b275]" />
     ) : (
-      <ArrowUp className="h-3.5 w-3.5 text-sky-400" />
+      <ArrowUp className="h-3.5 w-3.5 text-[#d4b275]" />
     );
   };
 
   return (
     <div className="space-y-5 sm:space-y-6 text-left">
       {/* Faction Realm Balance Bar */}
-      <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+      <section className="rounded-xl bg-slate-900/90 border border-white/[0.08] p-4 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+          <h2 className="font-display text-sm sm:text-base font-bold tracking-wide text-slate-100">
             Faction Balance
-          </span>
+          </h2>
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
             {aspectStandings.map((st) => (
               <span key={st.id} className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className={`h-2.5 w-2.5 rounded-xs shrink-0 ${st.meta.barFill}`} />
+                <AspectEmblem aspectId={st.id} size="xs" />
                 <strong className={st.meta.badgeText}>{st.meta.name}:</strong>
                 <span className="font-mono">
                   {st.members} ({st.memberSharePct.toFixed(0)}%)
@@ -256,16 +256,15 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
       {/* Hyperstructure Race Section + Contextual Stage Triumphs Helper */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          <h2 className="font-display text-sm sm:text-base font-bold tracking-wide text-slate-100">
             Hyperstructure Height Race
           </h2>
 
           <div className="relative shrink-0" ref={triumphsRef}>
             <button
               onClick={() => setTriumphsOpen((v) => !v)}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 hover:border-slate-700 text-[11px] sm:text-xs text-slate-300 inline-flex items-center gap-1.5 font-medium transition cursor-pointer"
+              className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 border border-white/[0.08] hover:border-white/[0.18] text-[11px] sm:text-xs text-slate-300 inline-flex items-center gap-1.5 font-medium transition cursor-pointer"
             >
-              <Award className="h-3.5 w-3.5 text-amber-400 shrink-0" />
               <span>Stage Triumphs</span>
               <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             </button>
@@ -308,58 +307,56 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
           </div>
         </div>
 
-        {/* 2x2 Hyperstructure Race Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+        {/* Compact 2x2 Hyperstructure Race Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {aspectStandings.map((st) => {
             const pct = Math.min(100, (st.height / finishHeight) * 100);
+            const cardBorderClass = st.isWinner
+              ? 'border-emerald-400/75 shadow-[0_0_18px_rgba(52,211,153,0.16)]'
+              : st.isLeader
+                ? 'border-[#F5C43D]/85 ring-1 ring-[#F5C43D]/35 shadow-[0_0_20px_rgba(245,196,61,0.14)]'
+                : st.meta.border;
+
             return (
               <div
                 key={st.id}
-                className={`rounded-xl bg-slate-900/90 border ${st.meta.border} p-3.5 sm:p-4 flex flex-col justify-between gap-3.5 shadow-sm`}
+                title={st.isLeader && !st.isWinner ? `${st.meta.name} (Leading)` : st.meta.name}
+                style={{
+                  background: `linear-gradient(135deg, ${st.meta.color}18 0%, rgba(17, 20, 28, 0.94) 58%)`,
+                }}
+                className={`rounded-xl border ${cardBorderClass} p-3 sm:p-3.5 flex flex-col gap-2.5 transition`}
               >
-                {/* Top Row: Left-most Leader Pill + Aspect Title + Realms Pill | Top-Right LORDS */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    {st.isWinner ? (
-                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1 font-bold">
-                        <Trophy className="h-3 w-3" /> Winner
-                      </span>
-                    ) : (
-                      st.isLeader && (
-                        <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center gap-1 font-bold">
-                          <Trophy className="h-3 w-3" /> Leader
-                        </span>
-                      )
-                    )}
-                    <span className={`text-sm sm:text-base font-bold ${st.meta.badgeText}`}>
-                      {st.meta.name}
-                    </span>
-                    <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-950/80 border border-slate-800 text-slate-300 font-medium">
-                      {st.members} Realms
-                    </span>
-                  </div>
-
-                  <div className="text-[11px] sm:text-xs font-mono text-amber-300/90 inline-flex items-center gap-1">
-                    <Coins className="h-3.5 w-3.5 shrink-0" />
-                    <span>~{formatNumber(st.projectedLordsPool)} LORDS</span>
-                  </div>
-                </div>
-
-                {/* Unified Height Readout Directly Coupled to Its Progress Bar */}
-                <div className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
-                      Height
-                    </span>
-                    <div className="font-mono text-sm sm:text-base font-bold text-slate-100">
+                {/* Compact Single Header Row: Aspect Emblem + Height | Projected LORDS */}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AspectEmblem aspectId={st.id} size="lg" showTitle />
+                    <div className="font-mono text-sm sm:text-base font-bold text-white truncate">
                       {formatNumber(st.height)}{' '}
                       <span className="text-xs font-normal text-slate-400">
                         / {formatNumber(finishHeight)}
                       </span>
                     </div>
+                    {st.isWinner && (
+                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1 font-bold shrink-0">
+                        <Trophy className="h-3 w-3" /> Winner
+                      </span>
+                    )}
                   </div>
 
-                  <div className="h-2.5 w-full rounded-full bg-slate-800 overflow-hidden relative">
+                  <span
+                    className={`text-xs sm:text-[13px] font-mono font-bold shrink-0 ${
+                      st.projectedLordsPool > 0
+                        ? 'text-[#F5C43D]'
+                        : 'text-[#e2c68f]/65 font-medium'
+                    }`}
+                  >
+                    ~{formatNumber(st.projectedLordsPool)} LORDS
+                  </span>
+                </div>
+
+                {/* Progress Bar + Stage Ticks */}
+                <div className="space-y-1">
+                  <div className="h-2 w-full rounded-full bg-slate-800 overflow-hidden relative">
                     <div
                       className={`h-full ${st.meta.barFill} transition-all duration-500`}
                       style={{ width: `${pct}%` }}
@@ -373,7 +370,7 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                     ))}
                   </div>
 
-                  <div className="relative h-4 text-[10px] sm:text-[11px] font-mono text-slate-500">
+                  <div className="relative h-3.5 text-[10px] font-mono text-slate-500">
                     {STAGE_TICKS.map((m) => (
                       <span
                         key={m.height}
@@ -387,7 +384,7 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                     ))}
                     <span
                       className={`absolute right-0 ${
-                        st.height >= finishHeight ? 'text-amber-300 font-semibold' : ''
+                        st.height >= finishHeight ? 'text-[#F5C43D] font-semibold' : ''
                       }`}
                     >
                       10k
@@ -401,28 +398,36 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
       </section>
 
       {/* Aspect Glory Standings Table */}
-      <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
-        <div className="p-3.5 sm:p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
-          <div>
-            <h2 className="text-sm font-bold text-slate-100">
-              Glory Standings & Estimated LORDS
+      <section
+        style={getAspectTopBorderStyle(aspectFilter)}
+        className="relative rounded-xl bg-slate-900/90 border border-white/[0.08] shadow-sm"
+      >
+        <AspectTopGlow aspectId={aspectFilter} heightClass="h-16" />
+        <div className="relative p-4 sm:p-5 border-b border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-sm sm:text-base font-bold tracking-wide text-slate-100">
+              Glory Standings &amp; Estimated Rewards
             </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              {hasFinishWinner
-                ? 'Includes Height built (10 LORDS/Height) + 100,000 LORDS Victory bonus to the finishing Aspect.'
-                : 'Based on Height built so far (10 LORDS/Height); the 100,000 LORDS Victory bonus is credited only to the Aspect that finishes the Hyperstructure.'}
-            </p>
+            <InfoPopover
+              title="Estimated LORDS Calculation"
+              align="left"
+              description={
+                hasFinishWinner
+                  ? 'Includes Height built (10 LORDS/Height) plus the 100,000 LORDS Victory bonus credited to the finishing Aspect(s). Players need at least 100 Glory to qualify for payout.'
+                  : 'Based on Height built so far (10 LORDS/Height). The 100,000 LORDS Victory bonus is credited only to the Aspect that finishes the Hyperstructure. Players need at least 100 Glory to qualify.'
+              }
+            />
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-            {/* Color-Matched Aspect Filter */}
-            <div className="flex items-center rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs gap-1 overflow-x-auto no-scrollbar max-w-full">
+            {/* Aspect Filter with Official Emblems */}
+            <div className="flex items-center rounded-xl bg-slate-950/90 p-1 border border-white/[0.08] text-xs gap-1 overflow-x-auto no-scrollbar max-w-full">
               <button
                 onClick={() => setAspectFilter('ALL')}
-                className={`shrink-0 px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
+                className={`shrink-0 px-3 py-1.5 rounded-lg font-semibold border transition cursor-pointer ${
                   aspectFilter === 'ALL'
-                    ? 'bg-slate-800 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-white/[0.08] text-slate-100 border-white/25'
+                    : 'border-transparent text-slate-400 hover:text-slate-200'
                 }`}
               >
                 All
@@ -434,13 +439,13 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                   <button
                     key={id}
                     onClick={() => setAspectFilter(id)}
-                    className={`shrink-0 px-2.5 py-1 rounded-md font-medium border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                    className={`shrink-0 px-2.5 py-1 rounded-lg font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
                       isSelected
                         ? `${m.badgeBg} ${m.badgeText} ${m.border}`
-                        : `border-transparent ${m.badgeText} opacity-75 hover:opacity-100 hover:bg-slate-900`
+                        : `border-transparent text-slate-300 opacity-80 hover:opacity-100 hover:bg-slate-900`
                     }`}
                   >
-                    <span className={`h-2 w-2 rounded-full ${m.barFill}`} />
+                    <AspectEmblem aspectId={id} size="xs" />
                     <span>{m.name}</span>
                   </button>
                 );
@@ -460,12 +465,12 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto custom-scrollbar">
+        <div className="overflow-x-auto custom-scrollbar rounded-b-xl">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60 whitespace-nowrap">
                 <th className="py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">Player</th>
-                <th className="py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">Aspect</th>
+                <th className="py-2.5 sm:py-3 px-3 sm:px-4 font-semibold text-center">Aspect</th>
                 <th className="py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">
                   <button
                     onClick={() => handleSort('tier')}
@@ -480,7 +485,7 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                     onClick={() => handleSort('troops')}
                     className="inline-flex items-center gap-1.5 hover:text-slate-200 cursor-pointer"
                   >
-                    <span>Active Force</span>
+                    <span>Active Force (Armies · Troops)</span>
                     {renderSortIcon('troops')}
                   </button>
                 </th>
@@ -496,9 +501,8 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                 <th className="py-2.5 sm:py-3 px-3 sm:px-4 font-semibold text-right">Est. LORDS</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-white/[0.06]">
               {filteredRealms.map((realm) => {
-                const meta = ASPECT_META[realm.aspectId];
                 const identity = formatPlayerIdentity(realm, profiles);
                 const st = standingByAspect.get(realm.aspectId);
                 const force = forceByRealm.get(realm.entityId);
@@ -512,9 +516,9 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                   <tr
                     key={realm.entityId}
                     onClick={() => onInspectPlayer(realm)}
-                    className="hover:bg-slate-800/50 transition cursor-pointer whitespace-nowrap"
+                    className="hover:bg-white/[0.03] transition cursor-pointer whitespace-nowrap"
                   >
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4">
+                    <td className="py-3 px-3 sm:px-4">
                       <div className="font-semibold text-slate-100">
                         {identity.primaryName}
                       </div>
@@ -525,33 +529,34 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
-                      >
-                        {meta.name}
-                      </span>
+                    <td className="py-3 px-3 sm:px-4">
+                      <div className="flex items-center justify-center">
+                        <AspectEmblem
+                          aspectId={realm.aspectId}
+                          size="xl"
+                          showTitle
+                        />
+                      </div>
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-slate-300">
+                    <td className="py-3 px-3 sm:px-4 text-slate-300">
                       <span>{realm.tierName}</span>
                       {realm.hasWonder && (
-                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-[#c9a86a]/15 text-[#e8d5b0] border border-[#c9a86a]/30">
                           Wonder
                         </span>
                       )}
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4">
+                    <td className="py-3 px-3 sm:px-4">
                       {force && force.armyCount > 0 ? (
-                        <div className="inline-flex items-center gap-1.5 text-slate-200">
-                          <Swords className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-                          <span className="font-mono">
+                        <div className="inline-flex items-center gap-1.5 font-mono">
+                          <span className="text-slate-400">
                             {force.armyCount}/{realm.maxArmies}
                           </span>
-                          <span className="text-slate-500">•</span>
-                          <span className="font-mono text-slate-300">
-                            {formatNumber(force.totalTroops)} troops
+                          <span className="text-slate-600">·</span>
+                          <span className="font-semibold text-slate-100">
+                            {formatNumber(force.totalTroops)}
                           </span>
                         </div>
                       ) : (
@@ -559,18 +564,15 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-right font-mono">
-                      <span className={eligible ? 'text-emerald-300 font-semibold' : 'text-slate-300'}>
+                    <td className="py-3 px-3 sm:px-4 text-right font-mono">
+                      <span className={eligible ? 'text-emerald-300 font-bold' : 'text-slate-400'}>
                         {formatNumber(realm.glory, 1)}
                       </span>
-                      {eligible && (
-                        <Award className="inline h-3.5 w-3.5 text-emerald-400 ml-1" />
-                      )}
                     </td>
 
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-right font-mono">
+                    <td className="py-3 px-3 sm:px-4 text-right font-mono">
                       {eligible ? (
-                        <span className="text-amber-300 font-semibold">
+                        <span className="text-[#F5C43D] font-bold">
                           {formatNumber(estLords, 1)} LORDS
                         </span>
                       ) : (

@@ -1,7 +1,9 @@
 import React from 'react';
-import { Activity, CheckCircle2, ShieldAlert, Swords, Users } from 'lucide-react';
+import { CheckCircle2, ShieldAlert } from 'lucide-react';
 import type { AspectId, AspectMeta } from '../../types/frontier';
 import { formatNumber } from '../../utils/parsers';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
+import { InfoPopover } from '../common/InfoPopover';
 
 export interface AspectBaneSummary {
   id: AspectId;
@@ -56,8 +58,14 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
       {isBaneActiveToday && selectedAspect === 'ALL' ? (
         <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between text-xs text-rose-300 font-medium">
-            <span>World Bane Progress (25% Lift)</span>
-            <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
+            <div className="flex items-center gap-1.5">
+              <span>World Bane Progress</span>
+              <InfoPopover
+                title="Bane Lift Requirement"
+                align="left"
+                description="On Bane days, Bane Quests replace Daily Quests. Once 25% of an Aspect's prior-day active players (those who fielded an army yesterday) complete today's quest, the Bane lifts early for that Aspect and grants the daily reward a second time."
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -81,9 +89,8 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
                   <div className="h-1.5 w-full rounded-full bg-slate-950 overflow-hidden">
                     <div
                       style={{ width: `${pct}%` }}
-                      className={`h-full transition-all duration-500 ${
-                        lifted ? 'bg-emerald-400' : item.meta.barFill
-                      }`}
+                      className={`h-full transition-all duration-500 ${lifted ? 'bg-emerald-400' : item.meta.barFill
+                        }`}
                     />
                   </div>
                 </div>
@@ -92,68 +99,88 @@ export const AspectKpiCards: React.FC<AspectKpiCardsProps> = ({
           </div>
         </div>
       ) : isBaneActiveToday ? (
-        <div className="rounded-xl bg-slate-900 border border-rose-500/40 p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-rose-300 font-medium">
-            <span>{hasTeamBane ? 'Team Bane Lift Target' : 'World Bane Lift Target'}</span>
+        <div
+          style={getAspectTopBorderStyle(selectedAspect)}
+          className="relative rounded-xl bg-slate-900 border border-rose-500/40 p-3.5 sm:p-4 flex flex-col justify-between"
+        >
+          <AspectTopGlow aspectId={selectedAspect} />
+          <div className="relative flex items-center justify-between text-xs text-rose-300 font-medium">
+            <div className="flex items-center gap-1.5">
+              <span>{hasTeamBane ? 'Team Bane Lift Target' : 'World Bane Lift Target'}</span>
+              <InfoPopover
+                title="Bane Lift Requirement (25%)"
+                align="left"
+                description="On Bane days, Bane Quests replace Daily Quests. Once 25% of an Aspect's prior-day active players (those who fielded an army yesterday) complete today's quest, the Bane lifts early for that Aspect and grants the daily reward a second time."
+              />
+            </div>
             <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
+          <div className="relative text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
             {loadedQuestCount > 0
               ? `${completedQuestCount} / ${baneLiftTarget}`
               : `${baneLiftTarget} players`}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1.5">
+          <p className="relative text-[11px] text-slate-400 mt-1.5">
             25% of {priorActive} active yesterday
           </p>
         </div>
       ) : (
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Player Participation</span>
-            <Activity className="h-4 w-4 text-emerald-400 shrink-0" />
+        <div
+          style={getAspectTopBorderStyle(selectedAspect)}
+          className="relative rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between"
+        >
+          <AspectTopGlow aspectId={selectedAspect} />
+          <div className="relative text-xs text-slate-400 font-medium">
+            Player Participation
           </div>
-          <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
+          <div className="relative text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
             {fieldedPlayerCount}{' '}
             <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
               / {totalMembers} ({participationPct}%)
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1.5">
+          <p className="relative text-[11px] text-slate-400 mt-1.5">
             Players with deployed armies
           </p>
         </div>
       )}
 
       {/* Card 2: Standing Field Strength */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>Standing Field Strength</span>
-          <Swords className="h-4 w-4 text-amber-400 shrink-0" />
+      <div
+        style={getAspectTopBorderStyle(selectedAspect)}
+        className="relative rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between"
+      >
+        <AspectTopGlow aspectId={selectedAspect} />
+        <div className="relative text-xs text-slate-400 font-medium">
+          Total Field Strength
         </div>
-        <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
+        <div className="relative text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
           {formatNumber(totalTroops)}{' '}
           <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
             deployed troops
           </span>
         </div>
-        <p className="text-[11px] text-slate-400 mt-1.5">
+        <p className="relative text-[11px] text-slate-400 mt-1.5">
           {armyCount} deployed armies
         </p>
       </div>
 
       {/* Card 3: Upgraded Realms (City+) */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span>Upgraded Realms (City+)</span>
-          <Users className="h-4 w-4 text-sky-400 shrink-0" />
+      <div
+        style={getAspectTopBorderStyle(selectedAspect)}
+        className="relative rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col justify-between"
+      >
+        <AspectTopGlow aspectId={selectedAspect} />
+        <div className="relative text-xs text-slate-400 font-medium">
+          Upgraded Realms (City+)
         </div>
-        <div className="text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
+        <div className="relative text-xl sm:text-2xl font-bold font-mono text-slate-100 mt-2">
           {upgradedCount}{' '}
           <span className="text-xs sm:text-sm font-sans font-normal text-slate-400">
             / {totalMembers} ({upgradedPct}%)
           </span>
         </div>
-        <p className="text-[11px] text-slate-400 mt-1.5">
+        <p className="relative text-[11px] text-slate-400 mt-1.5">
           {tierBreakdown.Empire} Empire • {tierBreakdown.Kingdom} Kingdom •{' '}
           {tierBreakdown.City} City
         </p>

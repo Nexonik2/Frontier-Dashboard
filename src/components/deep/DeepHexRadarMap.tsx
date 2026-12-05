@@ -1,17 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Crown,
-  Flame,
-  FlaskConical,
-  Hammer,
-  Landmark,
-  Radio,
-  Shield,
-  Skull,
-  Swords,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
+import { Shield, Swords, Zap } from 'lucide-react';
 import type {
   AspectId,
   DeepGuardSquad,
@@ -24,9 +12,12 @@ import {
   normalizeTroopCategory,
 } from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+import { ASPECT_SPRITE_SRC, AspectEmblem } from '../common/AspectEmblem';
+import { GAME_ICON_SRC, GameIcon, type GameIconName } from '../common/GameIcon';
 
 interface DeepHexRadarMapProps {
   deepSites: NormalizedDeepSite[];
+  gatePoints?: number[];
   selectedAspect: AspectId | 'ALL';
   realmByEntityId: Map<string, NormalizedRealm>;
   profiles: PlayerProfileMap;
@@ -44,39 +35,42 @@ interface SiteTypeVisual {
   shortLabel: string;
   color: string;
   badgeClass: string;
-  Icon: LucideIcon;
+  icon: GameIconName;
+  payoutIcon?: GameIconName;
 }
 
 const SITE_TYPE_VISUALS: Record<'heart' | 0 | 1 | 2 | 3, SiteTypeVisual> = {
   heart: {
     shortLabel: 'Heart',
-    color: '#fbbf24',
-    badgeClass: 'text-amber-300 bg-amber-500/15 border-amber-500/35',
-    Icon: Crown,
+    color: '#F5C43D',
+    badgeClass: 'bg-[#F5C43D]/12 border-[#F5C43D]/35',
+    icon: 'heart',
   },
   0: {
     shortLabel: 'Archive',
-    color: '#eab308',
-    badgeClass: 'text-yellow-300 bg-yellow-500/15 border-yellow-500/35',
-    Icon: Landmark,
+    color: '#F3D08A',
+    badgeClass: 'bg-[#F3D08A]/10 border-[#F3D08A]/30',
+    icon: 'archive',
   },
   1: {
     shortLabel: 'Core',
-    color: '#c084fc',
-    badgeClass: 'text-purple-300 bg-purple-500/15 border-purple-500/35',
-    Icon: FlaskConical,
+    color: '#A864F5',
+    badgeClass: 'bg-[#A864F5]/12 border-[#A864F5]/35',
+    icon: 'core',
+    payoutIcon: 'essence',
   },
   2: {
     shortLabel: 'Mine',
     color: '#d9823b',
-    badgeClass: 'text-orange-300 bg-orange-900/30 border-orange-700/50',
-    Icon: Hammer,
+    badgeClass: 'bg-orange-900/25 border-orange-700/45',
+    icon: 'mine',
+    payoutIcon: 'labor',
   },
   3: {
     shortLabel: 'Altar',
-    color: '#fb7185',
-    badgeClass: 'text-rose-300 bg-rose-500/15 border-rose-500/35',
-    Icon: Flame,
+    color: '#E53E3E',
+    badgeClass: 'bg-[#E53E3E]/12 border-[#E53E3E]/35',
+    icon: 'altar',
   },
 };
 
@@ -88,17 +82,45 @@ const SITE_LEGEND_ITEMS: Array<{ key: 'heart' | 0 | 2 | 1 | 3; label: string }> 
   { key: 3, label: 'Bane Altar' },
 ];
 
-const CARDINAL_GATES: Array<{
-  aspectId: AspectId;
-  dir: 'N' | 'E' | 'S' | 'W';
+// Canonical clockwise diagonal gate corners matching DeepDay.points[aspectId - 1]
+// (0 = NW, 1 = NE, 2 = SE, 3 = SW)
+const CORNER_SLOTS: ReadonlyArray<{
+  dir: 'NW' | 'NE' | 'SE' | 'SW';
   x: number;
   y: number;
 }> = [
-    { aspectId: 1, dir: 'N', x: 0, y: -242 },
-    { aspectId: 2, dir: 'E', x: 248, y: 0 },
-    { aspectId: 3, dir: 'S', x: 0, y: 242 },
-    { aspectId: 4, dir: 'W', x: -248, y: 0 },
-  ];
+  { dir: 'NW', x: -214, y: -190 },
+  { dir: 'NE', x: 214, y: -190 },
+  { dir: 'SE', x: 214, y: 190 },
+  { dir: 'SW', x: -214, y: 190 },
+];
+
+const DEFAULT_GATE_POINTS = [0, 1, 2, 3];
+
+function resolveDiagonalGates(gatePoints?: number[]): Array<{
+  aspectId: AspectId;
+  dir: 'NW' | 'NE' | 'SE' | 'SW';
+  x: number;
+  y: number;
+}> {
+  const isValidPermutation =
+    Array.isArray(gatePoints) &&
+    gatePoints.length === 4 &&
+    new Set(gatePoints).size === 4 &&
+    gatePoints.every((idx) => Number.isInteger(idx) && idx >= 0 && idx <= 3);
+
+  const points = isValidPermutation ? gatePoints : DEFAULT_GATE_POINTS;
+
+  return ([1, 2, 3, 4] as AspectId[]).map((aspectId) => {
+    const slot = CORNER_SLOTS[points[aspectId - 1]];
+    return {
+      aspectId,
+      dir: slot.dir,
+      x: slot.x,
+      y: slot.y,
+    };
+  });
+}
 
 function getSiteTypeVisual(site: NormalizedDeepSite): SiteTypeVisual {
   if (site.isHeart) return SITE_TYPE_VISUALS.heart;
@@ -143,6 +165,17 @@ function getHexPoints(cx: number, cy: number, radius: number): string {
   return pts.join(' ');
 }
 
+function getFlatTopHexPoints(cx: number, cy: number, radius: number): string {
+  const pts: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i;
+    const px = cx + radius * Math.cos(angle);
+    const py = cy + radius * Math.sin(angle);
+    pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
 function formatBoostBadges(squad: DeepGuardSquad): string[] {
   const list: string[] = [];
   if (squad.damageBoostPct > 0) list.push(`+${squad.damageBoostPct}% DMG`);
@@ -165,11 +198,16 @@ function getOathPillClass(oathName: string): string {
 
 export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
   deepSites,
+  gatePoints,
   selectedAspect,
   realmByEntityId,
   profiles,
   onSelectPlayer,
 }) => {
+  const diagonalGates = useMemo(
+    () => resolveDiagonalGates(gatePoints),
+    [gatePoints]
+  );
   const defaultSiteNumber = useMemo(() => {
     const heart = deepSites.find((s) => s.isHeart) ?? deepSites.find((s) => s.ring === 1);
     return heart?.siteNumber ?? deepSites[0]?.siteNumber ?? null;
@@ -219,7 +257,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
     const ringCount = outerRings.length;
 
     const minRadius = ringCount <= 1 ? 128 : ringCount === 2 ? 92 : 76;
-    const maxRadius = ringCount <= 1 ? 128 : 162;
+    const maxRadius = ringCount <= 1 ? 128 : 166;
 
     const nodes: PositionedDeepSite[] = [];
     const guides: Array<{ ring: number; radius: number }> = [];
@@ -250,13 +288,10 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
       const baseNodeRadius = ringCount <= 2 ? 28 : ringCount === 3 ? 24 : 20;
       const nodeRadius = Math.max(16, Math.min(baseNodeRadius, maxArcNodeRadius));
 
-      const angleOffset =
-        count > 0 && count % 2 === 0 && ringIdx % 2 === 1
-          ? Math.PI / count
-          : 0;
-
+      // In-game Deep rings are concentric flat-top hexagons starting at East (0°) clockwise
+      // (0° E, 60° SE, 120° SW, 180° W, 240° NW, 300° NE) with no alternating rotation.
       ringSites.forEach((site, idx) => {
-        const angle = -Math.PI / 2 + angleOffset + (idx / count) * Math.PI * 2;
+        const angle = (idx / count) * Math.PI * 2;
         nodes.push({
           site,
           x: radius * Math.cos(angle),
@@ -270,10 +305,9 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
   }, [deepSites]);
 
   const activeSite = useMemo(() => {
-    const targetNum = hoveredSiteNumber ?? selectedSiteNumber;
-    if (targetNum === null) return deepSites[0] ?? null;
-    return deepSites.find((s) => s.siteNumber === targetNum) ?? deepSites[0] ?? null;
-  }, [deepSites, hoveredSiteNumber, selectedSiteNumber]);
+    if (selectedSiteNumber === null) return deepSites[0] ?? null;
+    return deepSites.find((s) => s.siteNumber === selectedSiteNumber) ?? deepSites[0] ?? null;
+  }, [deepSites, selectedSiteNumber]);
 
   if (deepSites.length === 0) {
     return (
@@ -284,28 +318,24 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
   }
 
   const activeSiteVisual = activeSite ? getSiteTypeVisual(activeSite) : null;
-  const ActiveSiteIcon = activeSiteVisual?.Icon;
 
   return (
     <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
       {/* Header */}
       <div className="px-3.5 sm:px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Radio className="h-4 w-4 text-amber-400 shrink-0" />
-          <h3 className="text-sm font-bold text-slate-100">Deep Structures Map</h3>
-        </div>
+        <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">Deep Structures Map</h3>
 
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm border-2 border-sky-400 bg-sky-400/20" />
+            <span className="h-2.5 w-2.5 rounded-sm border-2 border-[#F5C43D] bg-[#F5C43D]/20" />
             Aspect Controlled
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-full bg-slate-500" />
             Unoccupied
           </span>
-          <span className="inline-flex items-center gap-1">
-            <Skull className="h-3.5 w-3.5 text-slate-300" />
+          <span className="inline-flex items-center gap-1.5">
+            <GameIcon name="skull" size="xs" />
             Beast Guarded
           </span>
         </div>
@@ -315,75 +345,63 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
       <div className="p-3 sm:p-5 flex flex-col items-center gap-3.5 bg-slate-950/50 border-b border-slate-800">
         <div className="relative w-full flex items-center justify-center">
           <svg
-            viewBox="-305 -270 610 540"
+            viewBox="-305 -245 610 490"
             className="w-full max-w-[680px] h-auto select-none"
             role="img"
             aria-label="Deep Structures Map"
           >
             <defs>
               <radialGradient id="deepRadarGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.14" />
-                <stop offset="45%" stopColor="#1e293b" stopOpacity="0.12" />
-                <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+                <stop offset="0%" stopColor="#F5C43D" stopOpacity="0.16" />
+                <stop offset="48%" stopColor="#2a221c" stopOpacity="0.16" />
+                <stop offset="100%" stopColor="#090b10" stopOpacity="0" />
               </radialGradient>
             </defs>
 
             {/* Subtle Radar Background Glow */}
             <circle cx={0} cy={0} r={214} fill="url(#deepRadarGlow)" />
 
-            {/* Crosshair Spokes toward Cardinal Gates */}
-            <line
-              x1={0}
-              y1={-206}
-              x2={0}
-              y2={206}
-              stroke="#1e293b"
-              strokeWidth={1}
-              strokeDasharray="3 4"
-            />
-            <line
-              x1={-196}
-              y1={0}
-              x2={196}
-              y2={0}
-              stroke="#1e293b"
-              strokeWidth={1}
-              strokeDasharray="3 4"
-            />
-
-            {/* Concentric Ring & Hex Guides */}
-            {ringGuides.map((g) => (
-              <g key={g.ring}>
-                <circle
-                  cx={0}
-                  cy={0}
-                  r={g.radius}
-                  fill="none"
-                  stroke="#1e293b"
-                  strokeWidth={1.25}
-                  strokeDasharray="4 4"
-                />
-                <polygon
-                  points={getHexPoints(0, 0, g.radius + 9)}
-                  fill="none"
-                  stroke="#0f172a"
+            {/* Subtle Radial Spokes along the 6 Flat-Top Hex Vertices */}
+            {[0, 60, 120, 180, 240, 300].map((deg) => {
+              const rad = (deg * Math.PI) / 180;
+              return (
+                <line
+                  key={deg}
+                  x1={0}
+                  y1={0}
+                  x2={(196 * Math.cos(rad)).toFixed(2)}
+                  y2={(196 * Math.sin(rad)).toFixed(2)}
+                  stroke="#2c3345"
+                  strokeOpacity={0.5}
                   strokeWidth={1}
+                  strokeDasharray="3 4"
                 />
-              </g>
+              );
+            })}
+
+            {/* Concentric Flat-Top Hexagon Rings (matching in-game golden Deep rings) */}
+            {ringGuides.map((g) => (
+              <polygon
+                key={g.ring}
+                points={getFlatTopHexPoints(0, 0, g.radius)}
+                fill="none"
+                stroke="#dfaa54"
+                strokeOpacity={0.38}
+                strokeWidth={1.6}
+              />
             ))}
 
-            {/* Outer Tactical Perimeter Ring */}
-            <circle
-              cx={0}
-              cy={0}
-              r={194}
+            {/* Outer Subtle Perimeter Hex */}
+            <polygon
+              points={getFlatTopHexPoints(0, 0, 206)}
               fill="none"
-              stroke="#1e293b"
+              stroke="#1e2330"
               strokeWidth={1}
+              strokeDasharray="4 4"
             />
 
-            {/* Unified Cardinal Aspect Gates */}
-            {CARDINAL_GATES.map((gate) => {
+            {/* Dynamic Diagonal Corner Aspect Gates (from DeepDay.points[aspectId - 1]) */}
+            {diagonalGates.map((gate) => {
               const meta = ASPECT_META[gate.aspectId];
               const dimmed =
                 selectedAspect !== 'ALL' && selectedAspect !== gate.aspectId;
@@ -395,24 +413,32 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   style={{ opacity: dimmed ? 0.35 : 1 }}
                 >
                   <rect
-                    x={-52}
-                    y={-13}
-                    width={104}
-                    height={26}
-                    rx={13}
-                    fill="#0f172a"
+                    x={-62}
+                    y={-14}
+                    width={124}
+                    height={28}
+                    rx={14}
+                    fill="#11141c"
                     stroke={meta.color}
-                    strokeOpacity={0.75}
+                    strokeOpacity={0.7}
                     strokeWidth={1.4}
                   />
+                  <image
+                    href={ASPECT_SPRITE_SRC[gate.aspectId]}
+                    x={-52}
+                    y={-9}
+                    width={18}
+                    height={18}
+                    preserveAspectRatio="xMidYMid meet"
+                  />
                   <text
-                    x={0}
+                    x={10}
                     y={4}
                     textAnchor="middle"
                     fill={meta.color}
-                    fontSize={10.5}
+                    fontSize={10}
                     fontWeight={700}
-                    letterSpacing="0.04em"
+                    letterSpacing="0.05em"
                   >
                     {gate.dir} · {meta.name.toUpperCase()}
                   </text>
@@ -424,13 +450,13 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
             {positionedSites.map(({ site, x, y, radius }) => {
               const maxSlots = getSiteMaxSlots(site);
               const isSelected = activeSite?.siteNumber === site.siteNumber;
+              const isHovered = hoveredSiteNumber === site.siteNumber;
               const isDimmed =
                 selectedAspect !== 'ALL' && site.controllingAspect !== selectedAspect;
               const aspectMeta = site.controllingAspect
                 ? ASPECT_META[site.controllingAspect]
                 : null;
               const siteVisual = getSiteTypeVisual(site);
-              const SiteIcon = siteVisual.Icon;
 
               const strokeColor = aspectMeta
                 ? aspectMeta.color
@@ -462,11 +488,11 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   ? formatCompactTroops(site.guardTroops)
                   : 'Open';
 
-              const iconSize = radius < 21 ? 13 : radius < 29 ? 16 : 19;
+              const iconSize = radius < 21 ? 16 : radius < 29 ? 20 : 24;
               const numberFontSize = radius < 22 ? 8 : 9.2;
               const bottomFontSize = radius < 22 ? 8 : 9.5;
-              const badgeRadius = radius < 22 ? 6.8 : 8.4;
-              const skullSize = radius < 22 ? 8.5 : 11;
+              const badgeRadius = radius < 22 ? 7.2 : 8.8;
+              const skullSize = radius < 22 ? 10 : 12.5;
 
               return (
                 <g
@@ -499,8 +525,8 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                     />
                   )}
 
-                  {/* Outer Selection Ring */}
-                  {isSelected && (
+                  {/* Outer Selection / Hover Ring */}
+                  {isSelected ? (
                     <polygon
                       points={getHexPoints(0, 0, radius + 4.5)}
                       fill="none"
@@ -508,7 +534,15 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                       strokeOpacity={0.92}
                       strokeWidth={1.9}
                     />
-                  )}
+                  ) : isHovered ? (
+                    <polygon
+                      points={getHexPoints(0, 0, radius + 4.2)}
+                      fill="none"
+                      stroke="#f8fafc"
+                      strokeOpacity={0.42}
+                      strokeWidth={1.4}
+                    />
+                  ) : null}
 
                   {/* Main Hex Polygon (Border & Tint = Ownership) */}
                   <polygon
@@ -559,14 +593,14 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                     #{site.siteNumber}
                   </text>
 
-                  {/* Center Icon: Site Type */}
-                  <SiteIcon
+                  {/* Center Icon: Official Game Sprite */}
+                  <image
+                    href={GAME_ICON_SRC[siteVisual.icon]}
                     x={-iconSize / 2}
                     y={-iconSize / 2 + 0.5}
                     width={iconSize}
                     height={iconSize}
-                    color={siteVisual.color}
-                    strokeWidth={2.2}
+                    preserveAspectRatio="xMidYMid meet"
                   />
 
                   {/* Bottom Line: Slot Fill or Beast Troop Count */}
@@ -597,17 +631,17 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                         cx={0}
                         cy={0}
                         r={badgeRadius}
-                        fill="#020617"
+                        fill="#090b10"
                         stroke="#64748b"
                         strokeWidth={1.25}
                       />
-                      <Skull
+                      <image
+                        href={GAME_ICON_SRC.skull}
                         x={-skullSize / 2}
                         y={-skullSize / 2}
                         width={skullSize}
                         height={skullSize}
-                        color="#e2e8f0"
-                        strokeWidth={2.2}
+                        preserveAspectRatio="xMidYMid meet"
                       />
                     </g>
                   )}
@@ -618,16 +652,12 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
         </div>
 
         {/* Site-Type Icon Legend (compact centered pill) */}
-        <div className="w-fit max-w-full mx-auto rounded-full bg-slate-900/90 border border-slate-800 px-4 sm:px-5 py-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-slate-300">
+        <div className="w-fit max-w-full mx-auto rounded-2xl sm:rounded-full bg-slate-900/90 border border-slate-800 px-3.5 sm:px-5 py-2 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-5 gap-y-1.5 text-xs text-slate-300">
           {SITE_LEGEND_ITEMS.map(({ key, label }) => {
             const item = SITE_TYPE_VISUALS[key];
-            const LegendIcon = item.Icon;
             return (
               <span key={label} className="inline-flex items-center gap-1.5 font-medium">
-                <LegendIcon
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: item.color }}
-                />
+                <GameIcon name={item.icon} size="xs" />
                 <span>{label}</span>
               </span>
             );
@@ -637,7 +667,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
 
       {/* Bottom: Horizontally Centered Selected Structure Preview */}
       <div className="p-4 sm:p-5 bg-slate-900/60">
-        {activeSite && activeSiteVisual && ActiveSiteIcon ? (
+        {activeSite && activeSiteVisual ? (
           <div className="space-y-4">
             {/* Structure Header: Icon · Site Name · Production/Output · Defender Slots */}
             <div className="flex flex-wrap items-center justify-center text-center gap-x-3.5 gap-y-2 pb-3.5 border-b border-slate-800">
@@ -645,9 +675,9 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                 <span
                   className={`inline-flex items-center justify-center h-9 w-9 rounded-xl border shrink-0 ${activeSiteVisual.badgeClass}`}
                 >
-                  <ActiveSiteIcon className="h-4.5 w-4.5" />
+                  <GameIcon name={activeSiteVisual.icon} size="md" />
                 </span>
-                <h4 className="text-base sm:text-lg font-bold text-slate-100">
+                <h4 className="font-display text-base sm:text-lg font-bold tracking-wide text-slate-100">
                   {getSiteDisplayName(activeSite)}
                 </h4>
               </div>
@@ -656,8 +686,12 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                 ·
               </span>
 
-              <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-amber-300 font-medium">
-                <Zap className="h-4 w-4 shrink-0" />
+              <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#e2c68f] font-medium">
+                {activeSiteVisual.payoutIcon ? (
+                  <GameIcon name={activeSiteVisual.payoutIcon} size="xs" />
+                ) : (
+                  <Zap className="h-4 w-4 shrink-0 text-[#c9a86a]" />
+                )}
                 <span>{getSitePayoutText(activeSite)}</span>
               </div>
 
@@ -671,7 +705,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                     } ${ASPECT_META[activeSite.controllingAspect].badgeText} ${ASPECT_META[activeSite.controllingAspect].border
                     }`}
                 >
-                  <Shield className="h-3.5 w-3.5 shrink-0" />
+                  <AspectEmblem aspectId={activeSite.controllingAspect} size="xs" />
                   {ASPECT_META[activeSite.controllingAspect].name} ·{' '}
                   {activeSite.guardSlotsUsed}/{getSiteMaxSlots(activeSite)} slots
                 </span>
@@ -691,7 +725,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
               <div className="flex flex-col items-center gap-2.5">
                 <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs sm:text-sm">
                   <span className="font-semibold text-slate-300 inline-flex items-center gap-2">
-                    <Skull className="h-4 w-4 text-slate-300" />
+                    <GameIcon name="beast" size="xs" />
                     PvE Beast Garrison
                   </span>
                   {activeSite.beastGuards.length > 1 && (
@@ -705,7 +739,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   {activeSite.beastGuards.map((beast) => (
                     <div
                       key={beast.slot}
-                      className="w-full sm:w-auto sm:min-w-[300px] flex items-center justify-between gap-6 text-sm px-4 py-2.5 rounded-xl bg-slate-950/85 border border-slate-800"
+                      className="w-full sm:w-auto sm:min-w-[300px] flex items-center justify-between gap-3 sm:gap-6 text-xs sm:text-sm px-3.5 sm:px-4 py-2.5 rounded-xl bg-slate-950/85 border border-slate-800"
                     >
                       <span className="text-slate-300">
                         Beast Guard ·{' '}

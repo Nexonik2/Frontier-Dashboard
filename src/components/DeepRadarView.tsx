@@ -32,8 +32,17 @@ export const DeepRadarView: React.FC<DeepRadarViewProps> = ({
     return map;
   }, [data.realms]);
 
+  const activeDayIndex = Math.max(0, data.game.day_index ?? 0);
+  const currentDeepGatePoints = useMemo(() => {
+    const expansions = data.deepSiteExpansions ?? [];
+    const todayEntry =
+      expansions.find((e) => e.day === activeDayIndex) ??
+      expansions[expansions.length - 1];
+    return todayEntry?.points;
+  }, [data.deepSiteExpansions, activeDayIndex]);
+
   return (
-    <div className="space-y-5 sm:space-y-6 text-left">
+    <div className="space-y-3.5 sm:space-y-4 text-left">
       <AspectFilterBar
         selectedAspect={selectedAspect}
         onSelectAspect={setSelectedAspect}
@@ -49,6 +58,7 @@ export const DeepRadarView: React.FC<DeepRadarViewProps> = ({
 
       <DeepHexRadarMap
         deepSites={data.deepSites ?? []}
+        gatePoints={currentDeepGatePoints}
         selectedAspect={selectedAspect}
         realmByEntityId={realmByEntityId}
         profiles={profiles}

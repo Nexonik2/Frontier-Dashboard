@@ -40,6 +40,8 @@ export interface AttackLogStep {
   strikeOrder: 'Attacker First' | 'Defender First' | 'Simultaneous';
   attackerDamageDealt: number;
   defenderDamageDealt: number;
+  attackerOverkill: number;
+  defenderOverkill: number;
   attackerEndTroops: number;
   defenderEndTroops: number;
 }
@@ -349,11 +351,18 @@ export function simulateBattle(
       curAttTroops = Math.max(0, attBefore - defDamageDealt);
     }
 
+    const attackerOverkill =
+      defDamageDealt > attBefore ? defDamageDealt - attBefore : 0;
+    const defenderOverkill =
+      attDamageDealt > defBefore ? attDamageDealt - defBefore : 0;
+
     logs.push({
       attackNumber: totalAttacks,
       strikeOrder,
       attackerDamageDealt: attDamageDealt,
       defenderDamageDealt: defDamageDealt,
+      attackerOverkill,
+      defenderOverkill,
       attackerEndTroops: curAttTroops,
       defenderEndTroops: curDefTroops,
     });

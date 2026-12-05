@@ -1,11 +1,13 @@
 import React from 'react';
-import { Castle, Shield } from 'lucide-react';
 import type { AspectId, AspectMeta } from '../../types/frontier';
 import { ASPECT_META, formatNumber } from '../../utils/parsers';
 import {
   AspectDeployedStrengthCard,
   type AspectStrengthRow,
 } from '../common/AspectDeployedStrengthCard';
+import { AspectEmblem } from '../common/AspectEmblem';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
+import { GameIcon, type GameIconName } from '../common/GameIcon';
 import { InfoPopover } from '../common/InfoPopover';
 
 export interface AspectOverviewStrengthRow extends AspectStrengthRow {
@@ -39,15 +41,38 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
   const scopedTotalTroops =
     (unitCounts.Knight ?? 0) + archerCount + (unitCounts.Scout ?? 0);
 
-  const unitRows = [
-    { label: 'Knights', count: unitCounts.Knight ?? 0, bar: 'bg-amber-400', text: 'text-amber-300' },
+  const unitRows: Array<{
+    label: string;
+    icon: GameIconName;
+    count: number;
+    bar: string;
+    border: string;
+    text: string;
+  }> = [
+    {
+      label: 'Knights',
+      icon: 'knight',
+      count: unitCounts.Knight ?? 0,
+      bar: 'bg-[#c8964e]',
+      border: 'border-[#c8964e]',
+      text: 'text-[#deb26f]',
+    },
     {
       label: 'Archers',
+      icon: 'archer',
       count: archerCount,
-      bar: 'bg-sky-400',
-      text: 'text-sky-300',
+      bar: 'bg-[#5d8aa8]',
+      border: 'border-[#5d8aa8]',
+      text: 'text-[#86b1cf]',
     },
-    { label: 'Scouts', count: unitCounts.Scout ?? 0, bar: 'bg-emerald-400', text: 'text-emerald-300' },
+    {
+      label: 'Scouts',
+      icon: 'scout',
+      count: unitCounts.Scout ?? 0,
+      bar: 'bg-[#6e9e77]',
+      border: 'border-[#6e9e77]',
+      text: 'text-[#90bd98]',
+    },
   ];
 
   const orderedAspects = [...strengthRankedRows].sort((a, b) => a.id - b.id);
@@ -76,10 +101,14 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
         />
 
         {/* Daily Active Players Vertical Column Chart */}
-        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between">
+        <section
+          style={getAspectTopBorderStyle(selectedAspect)}
+          className="relative rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-3"
+        >
+          <AspectTopGlow aspectId={selectedAspect} />
+          <div className="relative flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-sm font-bold text-slate-100">
+              <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">
                 Daily Active Players ({activeMeta ? activeMeta.name : 'All'})
               </h3>
               <InfoPopover
@@ -136,10 +165,13 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
 
       {/* Row 2: Scoped Troop Composition + Realm Tiers by Aspect (Settlement -> Empire) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-4">
-          <div className="flex items-center gap-1.5">
-            <Shield className="h-4 w-4 text-sky-400 shrink-0" />
-            <h3 className="text-sm font-bold text-slate-100">
+        <section
+          style={getAspectTopBorderStyle(selectedAspect)}
+          className="relative rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-4"
+        >
+          <AspectTopGlow aspectId={selectedAspect} />
+          <div className="relative flex items-center gap-1.5">
+            <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">
               Troop Composition ({activeMeta ? activeMeta.name : 'All'})
             </h3>
             <InfoPopover
@@ -156,7 +188,14 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
               return (
                 <div key={u.label} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className={`font-medium ${u.text}`}>{u.label}</span>
+                    <span className={`inline-flex items-center gap-2 font-medium ${u.text}`}>
+                      <span
+                        className={`inline-flex items-center justify-center h-6 w-6 rounded-full bg-slate-950 border-[2.5px] ${u.border} shrink-0 overflow-hidden`}
+                      >
+                        <GameIcon name={u.icon} size="xs" />
+                      </span>
+                      <span>{u.label}</span>
+                    </span>
                     <span className="font-mono text-slate-200">
                       {formatNumber(u.count)}{' '}
                       <span className="text-slate-500">({Math.round(pct)}%)</span>
@@ -178,8 +217,7 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
         <section className="lg:col-span-2 rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Castle className="h-4 w-4 text-amber-400 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-100">Realm Tiers by Aspect</h3>
+              <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">Realm Tiers by Aspect</h3>
               <InfoPopover
                 title="Realm Tiers by Aspect"
                 description="Compares the number of settled Realms in each Castle tier (Settlement, City, Kingdom, Empire) across all four Aspects. Each tier group uses its own independent vertical scale (relative to the highest Aspect in that tier) so smaller higher-tier counts remain easy to compare."
@@ -197,7 +235,7 @@ export const AspectChartsRow: React.FC<AspectChartsRowProps> = ({
                       isHighlighted ? 'opacity-100' : 'opacity-30'
                     }`}
                   >
-                    <span className={`h-2 w-2 rounded-xs ${r.meta.barFill}`} />
+                    <AspectEmblem aspectId={r.id} size="xs" />
                     <span className={r.meta.badgeText}>{r.meta.name}</span>
                   </span>
                 );

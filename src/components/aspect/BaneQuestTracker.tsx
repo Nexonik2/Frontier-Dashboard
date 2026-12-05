@@ -1,12 +1,13 @@
 import React from 'react';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import type { AspectMeta, NormalizedRealm } from '../../types/frontier';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
 
 export interface QuestProgressRow {
   realm: NormalizedRealm;
   progress: number;
-  target: number;
+  target: number | null;
   pct: number;
   isComplete: boolean;
   isLoaded: boolean;
@@ -43,18 +44,18 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
 
   return (
     <section
-      className={`rounded-xl bg-slate-900/90 border p-3.5 sm:p-4 shadow-sm space-y-3 ${
+      style={getAspectTopBorderStyle(activeMeta.id)}
+      className={`relative rounded-xl bg-slate-900/90 border p-3.5 sm:p-4 shadow-sm space-y-3 ${
         isBaneActiveToday ? 'border-rose-500/40' : 'border-slate-800'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <AspectTopGlow aspectId={activeMeta.id} />
+      <div className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div>
-          <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
+          <h3 className="font-display text-sm font-bold tracking-wide text-slate-100 flex items-center gap-2">
             {isBaneActiveToday ? (
               <>
-                <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
                 <span>
-                  {activeMeta.name}{' '}
                   {hasTeamBane ? 'Team Bane Quest Progress' : 'World Bane Quest Progress'}
                 </span>
               </>
@@ -92,9 +93,8 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
                     (completedCount / Math.max(1, baneLiftTarget)) * 100
                   )}%`,
                 }}
-                className={`h-full transition-all duration-500 ${
-                  completedCount >= baneLiftTarget ? 'bg-emerald-400' : 'bg-rose-400'
-                }`}
+                className={`h-full transition-all duration-500 ${completedCount >= baneLiftTarget ? 'bg-emerald-400' : 'bg-rose-400'
+                  }`}
               />
             </div>
           )}
@@ -106,11 +106,10 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
                 <button
                   key={row.realm.entityId}
                   onClick={() => onSelectPlayer(row.realm)}
-                  className={`px-2.5 py-1.5 rounded-lg border text-left text-[11px] transition cursor-pointer space-y-1 ${
-                    row.isComplete
-                      ? 'bg-emerald-950/25 border-emerald-500/30 hover:border-emerald-500/50'
-                      : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
-                  }`}
+                  className={`px-2.5 py-1.5 rounded-lg border text-left text-[11px] transition cursor-pointer space-y-1 ${row.isComplete
+                    ? 'bg-emerald-950/25 border-emerald-500/30 hover:border-emerald-500/50'
+                    : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="font-semibold text-slate-100 truncate">
@@ -122,7 +121,7 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
                       </span>
                     ) : (
                       <span className="text-[10px] font-mono text-slate-300 shrink-0">
-                        {row.progress}/{row.target}
+                        {row.target !== null ? `${row.progress}/${row.target}` : row.progress}
                       </span>
                     )}
                   </div>
@@ -130,13 +129,12 @@ export const BaneQuestTracker: React.FC<BaneQuestTrackerProps> = ({
                   <div className="h-1 w-full rounded-full bg-slate-900 overflow-hidden">
                     <div
                       style={{ width: `${row.pct}%` }}
-                      className={`h-full transition-all duration-500 ${
-                        row.isComplete
-                          ? 'bg-emerald-400'
-                          : row.progress > 0
-                            ? 'bg-amber-400'
-                            : 'bg-slate-700'
-                      }`}
+                      className={`h-full transition-all duration-500 ${row.isComplete
+                        ? 'bg-emerald-400'
+                        : row.progress > 0
+                          ? 'bg-amber-400'
+                          : 'bg-slate-700'
+                        }`}
                     />
                   </div>
                 </button>

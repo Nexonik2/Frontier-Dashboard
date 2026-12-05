@@ -3,6 +3,8 @@ import { Clock } from 'lucide-react';
 import type { AspectId, NormalizedArmy, NormalizedRealm } from '../../types/frontier';
 import { ASPECT_META, formatNumber, formatRelativeTime, formatFullTimestamp } from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+import { AspectEmblem } from '../common/AspectEmblem';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
 
 interface AspectTacticalListsProps {
   selectedAspect: AspectId | 'ALL';
@@ -35,8 +37,12 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:items-stretch">
       {/* Left Card: Top 10 Deployed Armies */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col">
-        <h3 className="text-sm font-bold text-slate-100 mb-3">
+      <div
+        style={getAspectTopBorderStyle(selectedAspect)}
+        className="relative rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col"
+      >
+        <AspectTopGlow aspectId={selectedAspect} />
+        <h3 className="relative font-display text-sm font-bold tracking-wide text-slate-100 mb-3">
           {activeMeta ? `${activeMeta.name} Top 10 Deployed Armies` : 'Top 10 Deployed Armies'}
         </h3>
 
@@ -65,9 +71,10 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
                       <span className="truncate">{label}</span>
                       {selectedAspect === 'ALL' && (
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${armyAspectMeta.badgeBg} ${armyAspectMeta.badgeText} ${armyAspectMeta.border}`}
+                          className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${armyAspectMeta.badgeBg} ${armyAspectMeta.badgeText} ${armyAspectMeta.border}`}
                         >
-                          {armyAspectMeta.name}
+                          <AspectEmblem aspectId={army.aspectId} size="xs" className="!h-3.5 !w-3.5" />
+                          <span>{armyAspectMeta.name}</span>
                         </span>
                       )}
                       {army.inDeep && (
@@ -106,8 +113,12 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
       </div>
 
       {/* Right Card: Full-Height Scrollable Player Activity */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col">
-        <h3 className="text-sm font-bold text-slate-100 mb-3">
+      <div
+        style={getAspectTopBorderStyle(selectedAspect)}
+        className="relative rounded-xl bg-slate-900 border border-slate-800 p-3.5 sm:p-4 flex flex-col"
+      >
+        <AspectTopGlow aspectId={selectedAspect} />
+        <h3 className="relative font-display text-sm font-bold tracking-wide text-slate-100 mb-3">
           {activeMeta ? `${activeMeta.name} Player Activity & Glory` : 'Player Activity & Glory'}
         </h3>
 
@@ -128,9 +139,10 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
                       <span className="truncate">{identity.primaryName}</span>
                       {selectedAspect === 'ALL' && (
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${realmAspectMeta.badgeBg} ${realmAspectMeta.badgeText} ${realmAspectMeta.border}`}
+                          className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border font-medium ${realmAspectMeta.badgeBg} ${realmAspectMeta.badgeText} ${realmAspectMeta.border}`}
                         >
-                          {realmAspectMeta.name}
+                          <AspectEmblem aspectId={realm.aspectId} size="xs" className="!h-3.5 !w-3.5" />
+                          <span>{realmAspectMeta.name}</span>
                         </span>
                       )}
                       <span className="text-[11px] text-slate-400 font-normal">

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import type { AspectId, AspectMeta } from '../../types/frontier';
 import { BANE_BAR_THRESHOLD, formatNumber } from '../../utils/parsers';
+import { AspectEmblem } from '../common/AspectEmblem';
 
 export interface AspectComparisonRow {
   id: AspectId;
@@ -78,7 +79,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
   return (
     <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
       <div className="p-3.5 sm:p-4 border-b border-slate-800">
-        <h3 className="text-sm font-bold text-slate-100">Aspects Comparison</h3>
+        <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">Aspects Comparison</h3>
       </div>
 
       <div className="overflow-x-auto custom-scrollbar">
@@ -133,7 +134,7 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-white/[0.06]">
             {sortedRows.map((row) => {
               const isHighlighted =
                 selectedAspect === 'ALL' || selectedAspect === row.id;
@@ -145,14 +146,14 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                 <tr
                   key={row.id}
                   className={`transition-opacity duration-300 ${
-                    selectedAspect !== 'ALL' && isHighlighted ? 'bg-slate-800/45' : ''
+                    selectedAspect !== 'ALL' && isHighlighted ? 'bg-white/[0.03]' : ''
                   } ${isHighlighted ? 'opacity-100' : 'opacity-45'}`}
                 >
-                  <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
+                  <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${row.meta.badgeBg} ${row.meta.badgeText} ${row.meta.border}`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${row.meta.barFill}`} />
+                      <AspectEmblem aspectId={row.id} size="xs" />
                       {row.meta.name}
                     </span>
                   </td>

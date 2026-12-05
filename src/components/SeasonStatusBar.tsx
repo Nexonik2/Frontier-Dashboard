@@ -1,32 +1,32 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Activity,
-  AlertTriangle,
-  Clock,
-  Info,
-  Users,
-  X,
-} from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import type { GameSummary } from '../types/frontier';
 import { formatCountdown, formatNumber } from '../utils/parsers';
+import { GameIcon, type GameIconName } from './common/GameIcon';
 
 interface SeasonStatusBarProps {
   game: GameSummary;
   worldBaneKind: number;
 }
 
-const WORLD_BANE_LABELS: Record<number, { title: string; effect: string }> = {
+const WORLD_BANE_LABELS: Record<
+  number,
+  { title: string; effect: string; icon: GameIconName }
+> = {
   1: {
     title: 'Blood Moon',
     effect: 'PvE beasts gain +50% combat strength above The Deep.',
+    icon: 'blood-moon',
   },
   2: {
     title: 'Mist Tide',
     effect: 'Army stamina regenerates at 50% speed above The Deep.',
+    icon: 'mist-tide',
   },
   3: {
     title: 'Ash Fall',
     effect: 'Realm resource production runs at 50% output.',
+    icon: 'ash-fall',
   },
 };
 
@@ -61,43 +61,38 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
   return (
     <div
       ref={containerRef}
-      className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 mb-4 sm:mb-6 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
+      className="rounded-xl bg-slate-900/90 border border-white/[0.08] px-3 sm:px-4 py-2.5 sm:py-3 mb-2.5 sm:mb-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 text-xs"
     >
       {/* Left: Settled Realms | Game Day: Y/50 (Ends in ...) | Next Day Length */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-3 gap-y-1.5">
-        <span className="inline-flex items-center gap-1.5 text-slate-300">
-          <Users className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span>
-            <strong className="text-slate-100">
-              {formatNumber(game.settled_realms_count)}
-            </strong>{' '}
-            Settled Realms
+        <span className="text-slate-300">
+          <strong className="font-mono font-bold text-white">
+            {formatNumber(game.settled_realms_count)}
+          </strong>{' '}
+          Settled Realms
+        </span>
+
+        <span className="hidden sm:inline text-slate-700">|</span>
+
+        <span className="text-slate-300">
+          Game Day:{' '}
+          <strong className="font-mono font-bold text-white">
+            {displayDay}/{game.aspect_race.season_days}
+          </strong>{' '}
+          <span className="text-slate-400">
+            (Ends in{' '}
+            <strong className="font-mono font-bold text-[#F3D08A]">
+              {formatCountdown(game.day_ends_at, nowSec)}
+            </strong>
+            )
           </span>
         </span>
 
         <span className="hidden sm:inline text-slate-700">|</span>
 
-        <span className="inline-flex items-center gap-1.5 text-slate-300">
-          <Clock className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-          <span>
-            Game Day:{' '}
-            <strong className="text-slate-100">
-              {displayDay}/{game.aspect_race.season_days}
-            </strong>{' '}
-            <span className="text-slate-400">
-              (Ends in{' '}
-              <strong className="font-mono text-sky-300">
-                {formatCountdown(game.day_ends_at, nowSec)}
-              </strong>
-              )
-            </span>
-          </span>
-        </span>
-
-        <span className="hidden sm:inline text-slate-700">|</span>
-
-        <span className="text-slate-400 pl-5 sm:pl-0">
-          Next Day Length: <strong className="text-slate-200">{nextDayHours}h</strong>
+        <span className="text-slate-400">
+          Next Day Length:{' '}
+          <strong className="font-mono text-slate-200">{nextDayHours}h</strong>
         </span>
       </div>
 
@@ -111,15 +106,15 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
               : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700'
           }`}
         >
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-2">
             {activeBane ? (
               <>
-                <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                <GameIcon name={activeBane.icon} size="xs" />
                 <span>World Bane: {activeBane.title}</span>
               </>
             ) : (
               <>
-                <Activity className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                <span className="h-2 w-2 rounded-full bg-emerald-400/75 shrink-0" />
                 <span>No World Bane</span>
               </>
             )}

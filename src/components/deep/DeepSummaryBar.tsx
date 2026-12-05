@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import { Swords } from 'lucide-react';
 import type { AspectId, NormalizedArmy, NormalizedDeepSite } from '../../types/frontier';
 import { ASPECT_META, normalizeTroopCategory } from '../../utils/parsers';
 import {
   AspectDeployedStrengthCard,
   type AspectStrengthRow,
 } from '../common/AspectDeployedStrengthCard';
+import { AspectEmblem } from '../common/AspectEmblem';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
 import { InfoPopover } from '../common/InfoPopover';
 
 interface DeepSummaryBarProps {
@@ -70,8 +71,12 @@ export const DeepSummaryBar: React.FC<DeepSummaryBarProps> = ({
   return (
     <div className="space-y-3 sm:space-y-4">
       {/* Deep Expansion & Archive Payout Bar */}
-      <div className="rounded-xl bg-slate-900/90 border border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-2.5 text-xs">
-        <div className="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 inline-flex items-center justify-between sm:justify-start gap-1.5">
+      <div
+        style={getAspectTopBorderStyle(selectedAspect)}
+        className="relative rounded-xl bg-slate-900/90 border border-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2 sm:gap-2.5 text-xs"
+      >
+        <AspectTopGlow aspectId={selectedAspect} heightClass="h-10" />
+        <div className="relative px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-300 inline-flex items-center justify-between sm:justify-start gap-1.5">
           <span>
             Active Deep Realms:{' '}
             <strong className="font-mono text-slate-100">{deepRealmsCount}</strong>
@@ -104,8 +109,7 @@ export const DeepSummaryBar: React.FC<DeepSummaryBarProps> = ({
         <section className="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 sm:p-4 shadow-sm flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <Swords className="h-4 w-4 text-sky-400 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-100">Deployed Armies</h3>
+              <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">Deployed Armies</h3>
               <InfoPopover
                 title="Deployed Armies in The Deep"
                 description="Counts surviving roaming expeditions and site defenders currently active inside The Deep per Aspect."
@@ -127,19 +131,16 @@ export const DeepSummaryBar: React.FC<DeepSummaryBarProps> = ({
               return (
                 <div
                   key={row.id}
-                  className={`space-y-1 transition-opacity duration-300 ${
-                    isHighlighted ? 'opacity-100' : 'opacity-30'
-                  }`}
+                  className={`space-y-1 transition-opacity duration-300 ${isHighlighted ? 'opacity-100' : 'opacity-30'
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className={`font-bold truncate ${row.meta.badgeText}`}>
-                      {row.meta.name}
+                    <span className={`inline-flex items-center gap-1.5 font-bold truncate ${row.meta.badgeText}`}>
+                      <AspectEmblem aspectId={row.id} size="xs" />
+                      <span className="truncate">{row.meta.name}</span>
                     </span>
                     <span className="font-mono text-slate-200 shrink-0">
-                      {row.armyCount}{' '}
-                      <span className="text-slate-500">
-                        {row.armyCount === 1 ? 'army' : 'armies'}
-                      </span>
+                      {row.armyCount}
                     </span>
                   </div>
 

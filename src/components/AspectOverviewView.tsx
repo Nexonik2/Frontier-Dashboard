@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { fetchPlayerState } from '../api/heraldClient';
 import type { AspectId, FrontierDashboardData, NormalizedRealm } from '../types/frontier';
 import { ASPECT_META, normalizeTroopCategory } from '../utils/parsers';
 import type { PlayerProfileMap } from '../utils/identity';
@@ -38,17 +39,96 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
 
   const isSimulated = data.game.name.includes('Simulated');
 
+  // Cache authoritative daily/bane quest target per (game_id, day_index, aspectId, realmLevel)
+  // via at most 4 sample /games?player= calls (1 per tier present in the selected Aspect)
+  const [fetchedQuestTargets, setFetchedQuestTargets] = useState<Record<string, number>>({});
+  const dayKey = `${data.game.game_id}:${data.game.day_index ?? 0}`;
+
+  useEffect(() => {
+    if (isSimulated || selectedAspect === 'ALL') return;
+
+    const levelsPresent = new Map<number, NormalizedRealm>();
+    for (const r of realms) {
+      if (r.aspectId !== selectedAspect || !r.owner || r.owner === '0x0') continue;
+      const existing = levelsPresent.get(r.level);
+      if (!existing || (r.lastActiveAt ?? 0) > (existing.lastActiveAt ?? 0)) {
+        levelsPresent.set(r.level, r);
+      }
+    }
+
+    const toFetch: Array<{ key: string; owner: string }> = [];
+    for (const [level, sampleRealm] of levelsPresent.entries()) {
+      const key = `${dayKey}:${selectedAspect}:${level}`;
+      if (fetchedQuestTargets[key] === undefined) {
+        toFetch.push({ key, owner: sampleRealm.owner });
+      }
+    }
+    if (toFetch.length === 0) return;
+
+    let cancelled = false;
+    Promise.all(
+      toFetch.map(async ({ key, owner }) => {
+        try {
+          const state = await fetchPlayerState(owner);
+          const target = state?.today_quest?.target;
+          return typeof target === 'number' && target > 0 ? ([key, target] as const) : null;
+        } catch {
+          return null;
+        }
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      const updates: Record<string, number> = {};
+      for (const entry of entries) {
+        if (entry) updates[entry[0]] = entry[1];
+      }
+      if (Object.keys(updates).length > 0) {
+        setFetchedQuestTargets((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isSimulated, selectedAspect, dayKey, realms, fetchedQuestTargets]);
+
+  // Infer fallback quest target per (Aspect, Realm level) from already-completed Realms of the SAME tier
+  const inferredTargetByTier = useMemo(() => {
+    const byAspectLevel = new Map<string, number>();
+    const byLevel = new Map<number, number>();
+
+    for (const m of realms) {
+      const completed =
+        m.questCompletedLevel > 0 ||
+        m.questLaborGranted > 0 ||
+        m.questEssenceGranted > 0;
+      if (completed && m.questProgress > 0) {
+        const aspectLevelKey = `${m.aspectId}:${m.level}`;
+        const prevAL = byAspectLevel.get(aspectLevelKey);
+        if (prevAL === undefined || m.questProgress < prevAL) {
+          byAspectLevel.set(aspectLevelKey, m.questProgress);
+        }
+        const prevL = byLevel.get(m.level);
+        if (prevL === undefined || m.questProgress < prevL) {
+          byLevel.set(m.level, m.questProgress);
+        }
+      }
+    }
+
+    return { byAspectLevel, byLevel };
+  }, [realms]);
+
   // Resolve bulk QuestProgress + LaborGrant status per Realm without per-player API calls
   const questStatusByRealmHex = useMemo(() => {
     const map = new Map<
       string,
-      { progress: number; target: number; isComplete: boolean; isLoaded: boolean }
+      { progress: number; target: number | null; isComplete: boolean; isLoaded: boolean }
     >();
 
     realms.forEach((m, idx) => {
       if (isSimulated) {
-        const target = m.level + 1;
-        const progress = idx % 3 === 0 ? target : idx % 3 === 1 ? Math.max(1, target - 1) : 0;
+        const target = 10 * Math.pow(2, m.level);
+        const progress = idx % 3 === 0 ? target : idx % 3 === 1 ? Math.round(target * 0.6) : 0;
         map.set(m.entityId, {
           progress,
           target,
@@ -58,24 +138,31 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
         return;
       }
 
-      const target = m.level + 1;
+      // Authoritative onchain completion from /snapshot (never infer completion from level + 1)
       const isComplete =
         m.questCompletedLevel > 0 ||
         m.questLaborGranted > 0 ||
-        m.questEssenceGranted > 0 ||
-        m.questProgress >= target;
-      const progress = isComplete ? Math.max(m.questProgress, target) : m.questProgress;
+        m.questEssenceGranted > 0;
+      const tierTarget =
+        fetchedQuestTargets[`${dayKey}:${m.aspectId}:${m.level}`] ??
+        inferredTargetByTier.byAspectLevel.get(`${m.aspectId}:${m.level}`) ??
+        inferredTargetByTier.byLevel.get(m.level) ??
+        null;
+      const progress =
+        isComplete && tierTarget !== null
+          ? Math.max(m.questProgress, tierTarget)
+          : m.questProgress;
 
       map.set(m.entityId, {
         progress,
-        target,
+        target: tierTarget,
         isComplete,
         isLoaded: true,
       });
     });
 
     return map;
-  }, [realms, isSimulated]);
+  }, [realms, isSimulated, dayKey, fetchedQuestTargets, inferredTargetByTier]);
 
   const aspectBaneBreakdown: AspectBaneSummary[] = useMemo(() => {
     return ([1, 2, 3, 4] as AspectId[]).map((id) => {
@@ -176,11 +263,17 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       .map((realm) => {
         const q = questStatusByRealmHex.get(realm.entityId) ?? {
           progress: 0,
-          target: realm.level + 1,
+          target: null,
           isComplete: false,
           isLoaded: true,
         };
-        const pct = q.target > 0 ? Math.min(100, Math.round((q.progress / q.target) * 100)) : 0;
+        const pct = q.isComplete
+          ? 100
+          : q.target !== null && q.target > 0
+            ? Math.min(99, Math.round((q.progress / q.target) * 100))
+            : q.progress > 0
+              ? 35
+              : 0;
         return {
           realm,
           progress: q.progress,
@@ -222,7 +315,7 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
   }, [realms, armies, priorDayActivity, selectedAspect, questStatusByRealmHex]);
 
   return (
-    <div className="space-y-5 sm:space-y-6 text-left">
+    <div className="space-y-3.5 sm:space-y-4 text-left">
       {/* Aspect Filter Bar */}
       <AspectFilterBar
         selectedAspect={selectedAspect}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Shield, Swords } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import type {
   AspectId,
   NormalizedArmy,
@@ -12,6 +12,9 @@ import {
   normalizeTroopCategory,
 } from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
+import { AspectEmblem } from '../common/AspectEmblem';
+import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
+import { GameIcon, getUnitIconName } from '../common/GameIcon';
 
 interface DeepArmiesListProps {
   deepArmies: NormalizedArmy[];
@@ -58,11 +61,14 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
     .sort((a, b) => b.troops - a.troops);
 
   return (
-    <section className="rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm">
-      <div className="p-3.5 sm:p-4 border-b border-slate-800 flex items-center justify-between gap-2">
-        <h3 className="text-sm font-bold text-slate-100 inline-flex items-center gap-2">
-          <Swords className="h-4 w-4 text-amber-400 shrink-0" />
-          <span>Deployed Armies in The Deep ({visibleArmies.length})</span>
+    <section
+      style={getAspectTopBorderStyle(selectedAspect)}
+      className="relative rounded-xl bg-slate-900/90 border border-slate-800 overflow-hidden shadow-sm"
+    >
+      <AspectTopGlow aspectId={selectedAspect} />
+      <div className="relative p-3.5 sm:p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+        <h3 className="font-display text-sm font-bold tracking-wide text-slate-100">
+          Deployed Armies in The Deep ({visibleArmies.length})
         </h3>
       </div>
 
@@ -116,14 +122,18 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
 
                     <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${meta.badgeBg} ${meta.badgeText} ${meta.border}`}
                       >
-                        {meta.name}
+                        <AspectEmblem aspectId={army.aspectId} size="xs" />
+                        <span>{meta.name}</span>
                       </span>
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 text-slate-200 whitespace-nowrap">
-                      {normalizeTroopCategory(army.category)}
+                      <span className="inline-flex items-center gap-1.5">
+                        <GameIcon name={getUnitIconName(army.category)} size="xs" />
+                        <span>{normalizeTroopCategory(army.category)}</span>
+                      </span>
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
