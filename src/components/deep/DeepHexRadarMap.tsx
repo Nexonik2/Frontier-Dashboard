@@ -131,8 +131,10 @@ function getSiteTypeVisual(site: NormalizedDeepSite): SiteTypeVisual {
 }
 
 function getSiteMaxSlots(site: NormalizedDeepSite): number {
-  if (typeof site.maxGuardSlots === 'number') return site.maxGuardSlots;
-  return site.kindCode === 1 || site.kindCode === 2 ? 1 : 4;
+  if (typeof site.maxGuardSlots === 'number' && site.maxGuardSlots > 0) {
+    return site.maxGuardSlots;
+  }
+  return 4;
 }
 
 function getSiteDisplayName(site: NormalizedDeepSite): string {
@@ -142,8 +144,8 @@ function getSiteDisplayName(site: NormalizedDeepSite): string {
 function getSitePayoutText(site: NormalizedDeepSite): string {
   if (site.isHeart) return '+2 Height & +2 Glory / tick';
   if (site.kindCode === 0) return '+1 Height & +1 Glory / tick';
-  if (site.kindCode === 1) return '300 Essence / tick';
-  if (site.kindCode === 2) return '300 Labor / tick';
+  if (site.kindCode === 1) return '960 Essence / min';
+  if (site.kindCode === 2) return '960 Labor / min';
   return '+1 Bane & +1 Glory / tick';
 }
 

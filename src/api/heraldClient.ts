@@ -270,15 +270,20 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     }
   }
 
+  const structureMaxGuardsByHex = new Map<string, number>();
   const realmLookup = new Map<string, NormalizedRealm>();
   const realmByOwnerWallet = new Map<string, NormalizedRealm>();
   const realms: NormalizedRealm[] = [];
 
   for (const row of modelMap.get('Structure') ?? []) {
     const v = row.value;
+    const entityHex = normalizeHexId(v?.entity_id);
+    const maxGuards = Number(parseBigIntSafe(v?.base?.troop_max_guard_count));
+    if (entityHex !== '0x0' && maxGuards > 0) {
+      structureMaxGuardsByHex.set(entityHex, maxGuards);
+    }
     if (v?.base?.category !== '0x1') continue;
 
-    const entityHex = normalizeHexId(v.entity_id);
     const level = Number(parseBigIntSafe(v.base?.level));
     const tierInfo = REALM_TIERS[level] ?? REALM_TIERS[0];
     const orderId = Number(parseBigIntSafe(v.metadata?.order));
@@ -577,10 +582,10 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       const ringNum = rawRing + 1;
       const kindCode = Number(parseBigIntSafe(v.kind));
 
-      // Release 38: Central Archive (the Heart) pays 2 Height & 2 Glory/tick;
-      // Essence Cores (1) & Ethereal Mines (2) hold 1 solo owner guard slot; Archives & Altars hold 4.
+      // Read live guard slot capacity directly from Structure.base.troop_max_guard_count
+      // (expanded to 4 across all Deep sites in Release 41 / 0x29).
       const isHeart = kindCode === 0 && rawRing === 0;
-      const maxGuardSlots = kindCode === 1 || kindCode === 2 ? 1 : 4;
+      const maxGuardSlots = structureMaxGuardsByHex.get(entityHex) ?? 4;
 
       const siteAspect = Number(parseBigIntSafe(v.aspect)) as AspectId;
       const hasControllingAspect = siteAspect >= 1 && siteAspect <= 4;
