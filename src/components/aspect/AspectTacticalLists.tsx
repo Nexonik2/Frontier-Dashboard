@@ -1,10 +1,17 @@
 import React, { useMemo } from 'react';
 import { Clock } from 'lucide-react';
 import type { AspectId, NormalizedArmy, NormalizedRealm } from '../../types/frontier';
-import { ASPECT_META, formatNumber, formatRelativeTime, formatFullTimestamp } from '../../utils/parsers';
+import {
+  ASPECT_META,
+  formatNumber,
+  formatRelativeTime,
+  formatFullTimestamp,
+  normalizeTroopCategory,
+} from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 import { AspectEmblem } from '../common/AspectEmblem';
 import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
+import { GameIcon } from '../common/GameIcon';
 import { getGloryTextClass } from '../common/OathBadges';
 
 interface AspectTacticalListsProps {
@@ -56,9 +63,20 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
               : army.guardingSiteNumber !== null
                 ? `${armyAspectMeta.name} Guard${army.guardSlot ? ` · Slot #${army.guardSlot}` : ''}`
                 : `Realm #${army.realmId}`;
+            const unitNorm = normalizeTroopCategory(army.category);
+            const unitMeta =
+              unitNorm === 'Archer'
+                ? { plural: 'Archers', border: 'border-[#5d8aa8]', icon: 'archer' as const }
+                : unitNorm === 'Scout'
+                  ? { plural: 'Scouts', border: 'border-[#6e9e77]', icon: 'scout' as const }
+                  : { plural: 'Knights', border: 'border-[#c8964e]', icon: 'knight' as const };
             const strengthPct =
               strongestArmyTroops > 0
                 ? Math.max(4, (army.troops / strongestArmyTroops) * 100)
+                : 0;
+            const relativePct =
+              strongestArmyTroops > 0
+                ? Math.round((army.troops / strongestArmyTroops) * 100)
                 : 0;
 
             return (
@@ -71,10 +89,16 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
                   parent ? 'hover:border-slate-700 cursor-pointer' : 'cursor-default'
                 }`}
               >
-                <div className="flex items-start sm:items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="font-medium text-slate-100 flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-mono text-slate-500">#{idx + 1}</span>
+                      <span
+                        title={unitMeta.plural}
+                        className={`inline-flex items-center justify-center h-6 w-6 rounded-full bg-slate-950 border-[2.5px] ${unitMeta.border} shrink-0 overflow-hidden`}
+                      >
+                        <GameIcon name={unitMeta.icon} size="xs" />
+                      </span>
                       <span className="truncate">{label}</span>
                       {selectedAspect === 'ALL' && (
                         <span
@@ -94,17 +118,10 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <div className="font-mono font-bold text-amber-300">
-                      {formatNumber(army.troops)} troops
-                    </div>
-                    <div className="text-[10px] font-mono text-slate-500">
-                      {Math.round(
-                        strongestArmyTroops > 0 ? (army.troops / strongestArmyTroops) * 100 : 0
-                      )}
-                      %
-                    </div>
-                  </div>
+                  <span className="font-mono text-slate-200 shrink-0">
+                    {formatNumber(army.troops)}{' '}
+                    <span className="text-slate-500">({relativePct}%)</span>
+                  </span>
                 </div>
 
                 <div className="h-1.5 w-full rounded-full bg-slate-900 overflow-hidden">

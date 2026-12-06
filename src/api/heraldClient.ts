@@ -44,6 +44,16 @@ const DEEP_KIND_MAP: Record<number, NormalizedDeepSite['kindName']> = {
   3: 'Bane Altar',
 };
 
+/**
+ * Converts onchain Dojo boost percentage numerators (stored in basis points, e.g. 1000 = 10%, 3000 = 30%)
+ * into human-readable percentage points.
+ */
+function parseBoostPercent(rawBps: string | number | null | undefined): number {
+  const raw = Number(parseBigIntSafe(rawBps));
+  if (raw <= 0) return 0;
+  return raw >= 100 ? Number((raw / 100).toFixed(1)) : raw;
+}
+
 async function fetchMultiPageHistory(
   gameId: number,
   forceRefresh: boolean
@@ -171,7 +181,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   const lastActiveByRealmHex = new Map<string, number>();
 
   // Track active Antidote relics collected by roaming explorers from StoryEvent:RelicCollected
-  const antidoteRankByExplorer = new Map<string, number>();
+  const antidoteByExplorer = new Map<string, { rank: number; expiresAt: number }>();
 
   for (const item of rawHistoryItems) {
     const v = item.value ?? {};
@@ -197,8 +207,10 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
           const rank = Number(parseBigIntSafe(relicCollected.rank));
           const expiresAt = Number(parseBigIntSafe(relicCollected.expires_at));
           if (rank > 0 && (expiresAt === 0 || expiresAt > nowSec)) {
-            const prevRank = antidoteRankByExplorer.get(expHex) ?? 0;
-            if (rank > prevRank) antidoteRankByExplorer.set(expHex, rank);
+            const prev = antidoteByExplorer.get(expHex);
+            if (!prev || rank > prev.rank || (rank === prev.rank && expiresAt > prev.expiresAt)) {
+              antidoteByExplorer.set(expHex, { rank, expiresAt });
+            }
           }
         }
       }
@@ -393,7 +405,9 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     const tier = v.troops?.tier ?? 'T1';
     const decodedOaths = oathsByExplorer.get(explorerHex) ?? { mask: 0, oaths: [] };
     const hasVitriol = (decodedOaths.mask & (1 << VITRIOL_OATH_BIT)) !== 0;
-    const antidoteTier = antidoteRankByExplorer.get(explorerHex) ?? 0;
+    const antidoteInfo = antidoteByExplorer.get(explorerHex);
+    const antidoteTier = antidoteInfo?.rank ?? 0;
+    const antidoteExpiresAt = antidoteInfo?.expiresAt ?? 0;
 
     const rawTroops = parseScaled1e9(v.troops?.count);
     const lastTick = deepLastTickByExplorer.get(explorerHex);
@@ -423,21 +437,27 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       deepRealmIds.add(realmHex);
     }
 
+    const damageBoostEndAt = Number(parseBigIntSafe(boosts.incr_damage_dealt_end_at));
     const damageBoostPct =
-      Number(parseBigIntSafe(boosts.incr_damage_dealt_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.incr_damage_dealt_percent_num))
+      damageBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.incr_damage_dealt_percent_num)
         : 0;
+    const defenseBoostEndAt = Number(parseBigIntSafe(boosts.decr_damage_gotten_end_at));
     const defenseBoostPct =
-      Number(parseBigIntSafe(boosts.decr_damage_gotten_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.decr_damage_gotten_percent_num))
+      defenseBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.decr_damage_gotten_percent_num)
         : 0;
+    const staminaBoostSecondsLeft = Number(
+      parseBigIntSafe(boosts.incr_stamina_regen_seconds_left)
+    );
     const staminaBoostPct =
-      Number(parseBigIntSafe(boosts.incr_stamina_regen_seconds_left)) > 0
-        ? Number(parseBigIntSafe(boosts.incr_stamina_regen_percent_num))
+      staminaBoostSecondsLeft > 0
+        ? parseBoostPercent(boosts.incr_stamina_regen_percent_num)
         : 0;
+    const exploreBoostEndAt = Number(parseBigIntSafe(boosts.incr_explore_reward_end_at));
     const exploreBoostPct =
-      Number(parseBigIntSafe(boosts.incr_explore_reward_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.incr_explore_reward_percent_num))
+      exploreBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.incr_explore_reward_percent_num)
         : 0;
 
     const armyObj: NormalizedArmy = {
@@ -457,13 +477,18 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       oathsMask: decodedOaths.mask,
       oaths: decodedOaths.oaths,
       antidoteTier,
+      antidoteExpiresAt: antidoteTier > 0 ? antidoteExpiresAt : 0,
       hasDamageBoost: damageBoostPct > 0,
       hasDefenseBoost: defenseBoostPct > 0,
       hasStaminaBoost: staminaBoostPct > 0,
       damageBoostPct,
+      damageBoostEndAt: damageBoostPct > 0 ? damageBoostEndAt : 0,
       defenseBoostPct,
+      defenseBoostEndAt: defenseBoostPct > 0 ? defenseBoostEndAt : 0,
       staminaBoostPct,
+      staminaBoostSecondsLeft: staminaBoostPct > 0 ? staminaBoostSecondsLeft : 0,
       exploreBoostPct,
+      exploreBoostEndAt: exploreBoostPct > 0 ? exploreBoostEndAt : 0,
     };
 
     armies.push(armyObj);
@@ -487,10 +512,15 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       troops: number;
       oathsMask: number;
       antidoteRank: number;
+      antidoteExpiresAt: number;
       damageBoostPct: number;
+      damageBoostEndAt: number;
       defenseBoostPct: number;
+      defenseBoostEndAt: number;
       staminaBoostPct: number;
+      staminaBoostSecondsLeft: number;
       exploreBoostPct: number;
+      exploreBoostEndAt: number;
     }>
   >();
 
@@ -509,21 +539,27 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       antidoteExpires > nowSec ? Number(parseBigIntSafe(v.antidote?.rank)) : 0;
 
     const boosts = v.troops?.boosts ?? {};
+    const damageBoostEndAt = Number(parseBigIntSafe(boosts.incr_damage_dealt_end_at));
     const damageBoostPct =
-      Number(parseBigIntSafe(boosts.incr_damage_dealt_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.incr_damage_dealt_percent_num))
+      damageBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.incr_damage_dealt_percent_num)
         : 0;
+    const defenseBoostEndAt = Number(parseBigIntSafe(boosts.decr_damage_gotten_end_at));
     const defenseBoostPct =
-      Number(parseBigIntSafe(boosts.decr_damage_gotten_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.decr_damage_gotten_percent_num))
+      defenseBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.decr_damage_gotten_percent_num)
         : 0;
+    const staminaBoostSecondsLeft = Number(
+      parseBigIntSafe(boosts.incr_stamina_regen_seconds_left)
+    );
     const staminaBoostPct =
-      Number(parseBigIntSafe(boosts.incr_stamina_regen_seconds_left)) > 0
-        ? Number(parseBigIntSafe(boosts.incr_stamina_regen_percent_num))
+      staminaBoostSecondsLeft > 0
+        ? parseBoostPercent(boosts.incr_stamina_regen_percent_num)
         : 0;
+    const exploreBoostEndAt = Number(parseBigIntSafe(boosts.incr_explore_reward_end_at));
     const exploreBoostPct =
-      Number(parseBigIntSafe(boosts.incr_explore_reward_end_at)) > nowSec
-        ? Number(parseBigIntSafe(boosts.incr_explore_reward_percent_num))
+      exploreBoostEndAt > nowSec
+        ? parseBoostPercent(boosts.incr_explore_reward_percent_num)
         : 0;
 
     const list = activeGuardsBySite.get(siteNum) ?? [];
@@ -534,10 +570,15 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       troops: troopsCount,
       oathsMask: decodedOaths.mask,
       antidoteRank,
+      antidoteExpiresAt: antidoteRank > 0 ? antidoteExpires : 0,
       damageBoostPct,
+      damageBoostEndAt: damageBoostPct > 0 ? damageBoostEndAt : 0,
       defenseBoostPct,
+      defenseBoostEndAt: defenseBoostPct > 0 ? defenseBoostEndAt : 0,
       staminaBoostPct,
+      staminaBoostSecondsLeft: staminaBoostPct > 0 ? staminaBoostSecondsLeft : 0,
       exploreBoostPct,
+      exploreBoostEndAt: exploreBoostPct > 0 ? exploreBoostEndAt : 0,
     });
     activeGuardsBySite.set(siteNum, list);
   }
@@ -618,10 +659,15 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
               oathsMask: g.oathsMask,
               oaths: decodeArmyOaths(g.oathsMask).oaths,
               antidoteTier: g.antidoteRank,
+              antidoteExpiresAt: g.antidoteExpiresAt,
               damageBoostPct: g.damageBoostPct,
+              damageBoostEndAt: g.damageBoostEndAt,
               defenseBoostPct: g.defenseBoostPct,
+              defenseBoostEndAt: g.defenseBoostEndAt,
               staminaBoostPct: g.staminaBoostPct,
+              staminaBoostSecondsLeft: g.staminaBoostSecondsLeft,
               exploreBoostPct: g.exploreBoostPct,
+              exploreBoostEndAt: g.exploreBoostEndAt,
             };
           })
         : [];
@@ -683,13 +729,18 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
           oathsMask: g.oathsMask,
           oaths: g.oaths,
           antidoteTier: g.antidoteTier,
+          antidoteExpiresAt: g.antidoteExpiresAt,
           hasDamageBoost: g.damageBoostPct > 0,
           hasDefenseBoost: g.defenseBoostPct > 0,
           hasStaminaBoost: g.staminaBoostPct > 0,
           damageBoostPct: g.damageBoostPct,
+          damageBoostEndAt: g.damageBoostEndAt,
           defenseBoostPct: g.defenseBoostPct,
+          defenseBoostEndAt: g.defenseBoostEndAt,
           staminaBoostPct: g.staminaBoostPct,
+          staminaBoostSecondsLeft: g.staminaBoostSecondsLeft,
           exploreBoostPct: g.exploreBoostPct,
+          exploreBoostEndAt: g.exploreBoostEndAt,
         });
       }
     }

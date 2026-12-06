@@ -89,18 +89,23 @@ export interface NormalizedArmy {
   oathsMask: number;
   oaths: ArmyOathInfo[];
   antidoteTier?: number; // 0 when unequipped; saves 10 * tier troops/tick in The Deep
+  antidoteExpiresAt?: number;
   hasDamageBoost: boolean;
   hasDefenseBoost: boolean;
   hasStaminaBoost: boolean;
   damageBoostPct: number;
+  damageBoostEndAt?: number;
   defenseBoostPct: number;
+  defenseBoostEndAt?: number;
   staminaBoostPct: number;
+  staminaBoostSecondsLeft?: number;
   exploreBoostPct: number;
+  exploreBoostEndAt?: number;
 }
 
 export interface DeepGuardSquad {
   explorerId: string;
-  slot: number; // 1-based slot (1..4 on Archives/Altars, 1 on Cores/Mines)
+  slot: number; // 1-based slot (1..4)
   realmEntityId: string;
   realmId: number;
   ownerWallet: string;
@@ -111,10 +116,15 @@ export interface DeepGuardSquad {
   oathsMask: number;
   oaths: ArmyOathInfo[];
   antidoteTier?: number;
+  antidoteExpiresAt?: number;
   damageBoostPct: number;
+  damageBoostEndAt?: number;
   defenseBoostPct: number;
+  defenseBoostEndAt?: number;
   staminaBoostPct: number;
+  staminaBoostSecondsLeft?: number;
   exploreBoostPct: number;
+  exploreBoostEndAt?: number;
 }
 
 export interface BeastGuardInfo {
