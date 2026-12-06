@@ -16,6 +16,7 @@ export type GameIconName =
   | 'beast'
   | 'essence'
   | 'labor'
+  | 'wheat'
   | 'fragment'
   | 'antidote'
   | 'blade'
@@ -44,6 +45,7 @@ export const GAME_ICON_SRC: Record<GameIconName, string> = {
   beast: '/icons/beasts.webp',
   essence: '/icons/essence.webp',
   labor: '/icons/labor.webp',
+  wheat: '/icons/wheat.webp',
   fragment: '/icons/fragment.webp',
   antidote: '/icons/relic-antidote.webp',
   blade: '/icons/damage-relic-1.webp',

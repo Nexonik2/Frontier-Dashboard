@@ -1,5 +1,132 @@
 import type { GameSummary } from '../types/frontier';
+import { normalizeHexId, parseBigIntSafe, parseScaled1e9 } from '../utils/parsers';
 import { fetchCachedJson, HERALD_BASE } from './httpCache';
+
+export interface ResourceEconomyMetric {
+  stored: number;
+  ratePerHour: number;
+  buildingCount: number;
+}
+
+export interface RealmResearchSnapshot {
+  farm: number; // bits 0..6 (0..5): Wheat output (100% + 50%/rank)
+  workshop: number; // bits 7..13 (0..5): Labor output (100% + 50%/rank)
+  conscription: number; // bits 14..20 (0..5): Troop output (120 + 60/rank per hr)
+  rations: number; // bits 24..26 (0..5): Wheat upkeep (2.0 - 0.2/rank per troop)
+  supplyYard: number; // bits 27..29 (0..5): Max stamina (180 + 30/rank)
+  barracks: number; // bits 30..31 (0..3): Knight Oath slots (2 + rank, max 5)
+  scoutsLodge: number; // bits 32..33 (0..3): Scout Oath slots (2 + rank, max 5)
+  range: number; // bits 34..35 (0..3): Archer Oath slots (2 + rank, max 5)
+  deepPath: number; // bits 48..55 (0..3): 1=Well Lore, 2=Shrine Lore, 3=Spire Lore
+}
+
+export interface RealmEconomySnapshot {
+  labor: ResourceEconomyMetric;
+  wheat: ResourceEconomyMetric;
+  essence: ResourceEconomyMetric;
+  knights: ResourceEconomyMetric;
+  archers: ResourceEconomyMetric;
+  scouts: ResourceEconomyMetric;
+  research: RealmResearchSnapshot;
+}
+
+export function decodeRealmKnowledge(rawLearned: string | number | bigint | null | undefined): RealmResearchSnapshot {
+  const v = typeof rawLearned === 'bigint' ? rawLearned : parseBigIntSafe(rawLearned);
+  return {
+    farm: Math.min(5, Number((v >> 0n) & 0x7fn)),
+    workshop: Math.min(5, Number((v >> 7n) & 0x7fn)),
+    conscription: Math.min(5, Number((v >> 14n) & 0x7fn)),
+    rations: Math.min(5, Number((v >> 24n) & 0x7n)),
+    supplyYard: Math.min(5, Number((v >> 27n) & 0x7n)),
+    barracks: Math.min(3, Number((v >> 30n) & 0x3n)),
+    scoutsLodge: Math.min(3, Number((v >> 32n) & 0x3n)),
+    range: Math.min(3, Number((v >> 34n) & 0x3n)),
+    deepPath: Math.min(3, Number((v >> 48n) & 0xffn)),
+  };
+}
+
+type ResourceMetricKey = 'labor' | 'wheat' | 'essence' | 'knights' | 'archers' | 'scouts';
+
+const RESOURCE_TYPE_KEY: Record<number, ResourceMetricKey> = {
+  23: 'labor', // 0x17
+  26: 'knights', // 0x1a
+  29: 'archers', // 0x1d
+  32: 'scouts', // 0x20
+  35: 'wheat', // 0x23
+  38: 'essence', // 0x26
+};
+
+function emptyMetric(): ResourceEconomyMetric {
+  return { stored: 0, ratePerHour: 0, buildingCount: 0 };
+}
+
+/**
+ * Lazy-fetches ResourceProduction + ResourceBalance + RealmKnowledge snapshot
+ * (cached 60s across all players) and extracts the inspected Realm's storage,
+ * hourly production rates, and decoded research ranks.
+ */
+export async function fetchRealmEconomy(
+  gameId: number,
+  realmEntityId: string,
+  forceRefresh = false
+): Promise<RealmEconomySnapshot | null> {
+  const targetHex = normalizeHexId(realmEntityId);
+  if (!gameId || targetHex === '0x0') return null;
+
+  const snap = await fetchCachedJson<{
+    models?: Array<{
+      model: string;
+      rows?: Array<{ value: Record<string, any> }>;
+    }>;
+  }>(
+    `${HERALD_BASE}/games/${gameId}/snapshot?models=ResourceProduction,ResourceBalance,RealmKnowledge`,
+    forceRefresh
+  );
+
+  const economy: RealmEconomySnapshot = {
+    labor: emptyMetric(),
+    wheat: emptyMetric(),
+    essence: emptyMetric(),
+    knights: emptyMetric(),
+    archers: emptyMetric(),
+    scouts: emptyMetric(),
+    research: decodeRealmKnowledge(0n),
+  };
+
+  for (const mod of snap.models ?? []) {
+    if (mod.model === 'ResourceBalance') {
+      for (const row of mod.rows ?? []) {
+        const v = row.value ?? {};
+        if (normalizeHexId(v.entity_id) !== targetHex) continue;
+        const rType = Number(parseBigIntSafe(v.resource_type));
+        const key = RESOURCE_TYPE_KEY[rType];
+        if (!key) continue;
+        economy[key].stored = parseScaled1e9(v.balance);
+      }
+    } else if (mod.model === 'ResourceProduction') {
+      for (const row of mod.rows ?? []) {
+        const v = row.value ?? {};
+        if (normalizeHexId(v.entity_id) !== targetHex) continue;
+        const rType = Number(parseBigIntSafe(v.resource_type));
+        const key = RESOURCE_TYPE_KEY[rType];
+        if (!key) continue;
+        const bldgs = Number(parseBigIntSafe(v.building_count));
+        const rawRatePerSec = Number(parseBigIntSafe(v.production_rate)) / 1e9;
+        economy[key].buildingCount = bldgs;
+        economy[key].ratePerHour = Math.round(rawRatePerSec * 3600);
+      }
+    } else if (mod.model === 'RealmKnowledge') {
+      for (const row of mod.rows ?? []) {
+        const v = row.value ?? {};
+        if (normalizeHexId(v.structure_id) !== targetHex) continue;
+        economy.research = decodeRealmKnowledge(v.learned);
+        break;
+      }
+    }
+  }
+
+  return economy;
+}
 
 export interface LivePlayerState {
   registered: boolean;

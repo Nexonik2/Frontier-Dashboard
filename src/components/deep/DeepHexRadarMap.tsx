@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Shield, Swords, Zap } from 'lucide-react';
 import type {
   AspectId,
-  DeepGuardSquad,
   NormalizedDeepSite,
   NormalizedRealm,
 } from '../../types/frontier';
@@ -14,6 +13,7 @@ import {
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 import { ASPECT_SPRITE_SRC, AspectEmblem } from '../common/AspectEmblem';
 import { GAME_ICON_SRC, GameIcon, type GameIconName } from '../common/GameIcon';
+import { BoostPill, formatArmyBoostBadges, OathPill } from '../common/OathBadges';
 
 interface DeepHexRadarMapProps {
   deepSites: NormalizedDeepSite[];
@@ -174,26 +174,6 @@ function getFlatTopHexPoints(cx: number, cy: number, radius: number): string {
     pts.push(`${px.toFixed(2)},${py.toFixed(2)}`);
   }
   return pts.join(' ');
-}
-
-function formatBoostBadges(squad: DeepGuardSquad): string[] {
-  const list: string[] = [];
-  if (squad.damageBoostPct > 0) list.push(`+${squad.damageBoostPct}% DMG`);
-  if (squad.defenseBoostPct > 0) list.push(`-${squad.defenseBoostPct}% DMG Taken`);
-  if (squad.staminaBoostPct > 0) list.push(`+${squad.staminaBoostPct}% Stamina`);
-  if (squad.exploreBoostPct > 0) list.push(`+${squad.exploreBoostPct}% Loot`);
-  if ((squad.antidoteTier ?? 0) > 0) list.push(`Antidote T${squad.antidoteTier}`);
-  return list;
-}
-
-function getOathPillClass(oathName: string): string {
-  if (oathName === 'Vitriol') {
-    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
-  }
-  if (oathName === 'Protection' || oathName === 'Giants') {
-    return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
-  }
-  return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35';
 }
 
 export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
@@ -798,7 +778,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                       ? formatPlayerIdentity(parentRealm, profiles).primaryName
                       : `Guard · Slot #${squad.slot}`;
                     const unitLabel = normalizeTroopCategory(squad.category);
-                    const boosts = formatBoostBadges(squad);
+                    const boosts = formatArmyBoostBadges(squad);
                     const isInteractive = Boolean(parentRealm);
 
                     return (
@@ -848,23 +828,10 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                         {(squad.oaths.length > 0 || boosts.length > 0) && (
                           <div className="flex flex-wrap gap-1.5">
                             {squad.oaths.map((oath) => (
-                              <span
-                                key={oath.bit}
-                                title={`${oath.name} (${oath.aspectName}): ${oath.effect}`}
-                                className={`text-[11px] px-2 py-0.5 rounded border font-medium ${getOathPillClass(
-                                  oath.name
-                                )}`}
-                              >
-                                {oath.name}
-                              </span>
+                              <OathPill key={oath.bit} oath={oath} size="sm" />
                             ))}
                             {boosts.map((b) => (
-                              <span
-                                key={b}
-                                className="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-medium"
-                              >
-                                {b}
-                              </span>
+                              <BoostPill key={b} label={b} size="sm" />
                             ))}
                           </div>
                         )}

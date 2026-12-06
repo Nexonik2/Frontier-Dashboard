@@ -5,6 +5,7 @@ import { ASPECT_META, formatNumber, formatRelativeTime, formatFullTimestamp } fr
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 import { AspectEmblem } from '../common/AspectEmblem';
 import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
+import { getGloryTextClass } from '../common/OathBadges';
 
 interface AspectTacticalListsProps {
   selectedAspect: AspectId | 'ALL';
@@ -170,7 +171,7 @@ export const AspectTacticalLists: React.FC<AspectTacticalListsProps> = ({
                   </div>
 
                   <div className="text-right font-mono shrink-0">
-                    <div className={eligible ? 'text-emerald-300 font-semibold' : 'text-slate-300'}>
+                    <div className={getGloryTextClass(realm.glory)}>
                       {formatNumber(realm.glory, 1)} Glory
                     </div>
                     {!eligible && (

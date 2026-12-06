@@ -199,6 +199,13 @@ export function parseHistoryItem(
     case 'ResourceTransferStory':
       summary = 'Transferred resources';
       break;
+    case 'RelicCollected': {
+      const kind = String(payload.kind ?? '').trim();
+      const rank = Number(parseBigIntSafe(payload.rank));
+      const rankSuffix = rank > 0 ? ` T${rank}` : '';
+      summary = kind ? `Collected ${kind}${rankSuffix} Relic` : 'Collected Relic';
+      break;
+    }
   }
 
   return {

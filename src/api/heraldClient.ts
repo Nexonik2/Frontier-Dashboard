@@ -32,7 +32,9 @@ import {
 import {
   fetchAspectMemberQuests,
   fetchPlayerState,
+  fetchRealmEconomy,
   type LivePlayerState,
+  type RealmEconomySnapshot,
 } from './playerApi';
 
 const DEEP_KIND_MAP: Record<number, NormalizedDeepSite['kindName']> = {
@@ -109,12 +111,16 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     'QuestBoost',
   ].join(',');
 
-  const [snapshotRes, rawHistoryItems] = await Promise.all([
+  const [snapshotRes, rawHistoryItems, guardTransferRes] = await Promise.all([
     fetchCachedJson<{
       confirmed_block: number;
       models: Array<{ model: string; rows: Array<{ key: string; value: Record<string, any> }> }>;
     }>(`${HERALD_BASE}/games/${gid}/snapshot?models=${modelsParam}`, forceRefresh),
     fetchMultiPageHistory(gid, forceRefresh),
+    fetchCachedJson<{ items?: RawHistoryItem[] }>(
+      `${HERALD_BASE}/games/${gid}/history?story=TroopsTransferred&limit=500`,
+      forceRefresh
+    ).catch(() => ({ items: [] as RawHistoryItem[] })),
   ]);
 
   const memberByRealmHex = new Map<
@@ -265,6 +271,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   }
 
   const realmLookup = new Map<string, NormalizedRealm>();
+  const realmByOwnerWallet = new Map<string, NormalizedRealm>();
   const realms: NormalizedRealm[] = [];
 
   for (const row of modelMap.get('Structure') ?? []) {
@@ -312,6 +319,9 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
     realms.push(realmObj);
     realmLookup.set(entityHex, realmObj);
+    if (ownerWallet && ownerWallet !== '0x0') {
+      realmByOwnerWallet.set(ownerWallet, realmObj);
+    }
   }
 
   // Decode ArmyProgress (16-bit Oaths bitmask) and ArmyDay (active Game Day check)
@@ -527,6 +537,37 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     activeGuardsBySite.set(siteNum, list);
   }
 
+  // Resolve latest player wallet per Deep (siteNumber, 1-based slot) from TroopsTransferred -> target.Guard
+  const guardOwnerBySiteSlot = new Map<
+    string,
+    { ownerWallet: string; blockNumber: number; eventIndex: number }
+  >();
+  for (const item of guardTransferRes.items ?? []) {
+    const v = item.value ?? {};
+    const tg = v.story?.TroopsTransferred?.target?.Guard;
+    if (!tg) continue;
+    const siteNum = Number(parseBigIntSafe(tg.structure_id));
+    const slot1Based = Number(parseBigIntSafe(tg.slot)) + 1;
+    const ownerWallet = String(v.owner ?? '').toLowerCase();
+    if (!siteNum || !ownerWallet || ownerWallet === '0x0') continue;
+
+    const key = `${siteNum}:${slot1Based}`;
+    const prev = guardOwnerBySiteSlot.get(key);
+    const blk = item.block_number ?? 0;
+    const evIdx = item.event_index ?? 0;
+    if (
+      !prev ||
+      blk > prev.blockNumber ||
+      (blk === prev.blockNumber && evIdx > prev.eventIndex)
+    ) {
+      guardOwnerBySiteSlot.set(key, {
+        ownerWallet,
+        blockNumber: blk,
+        eventIndex: evIdx,
+      });
+    }
+  }
+
   const deepSites: NormalizedDeepSite[] = deepSiteRows
     .map((row) => {
       const v = row.value;
@@ -549,24 +590,35 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
 
       const controllingAspect = hasControllingAspect ? siteAspect : null;
       const guards: DeepGuardSquad[] = hasControllingAspect
-        ? siteGuards.map((g) => ({
-            explorerId: `${entityHex}-slot-${g.slot}`,
-            slot: g.slot,
-            realmEntityId: '0x0',
-            realmId: 0,
-            ownerWallet: '0x0',
-            aspectId: siteAspect,
-            category: g.category,
-            tier: g.tier,
-            troops: g.troops,
-            oathsMask: g.oathsMask,
-            oaths: decodeArmyOaths(g.oathsMask).oaths,
-            antidoteTier: g.antidoteRank,
-            damageBoostPct: g.damageBoostPct,
-            defenseBoostPct: g.defenseBoostPct,
-            staminaBoostPct: g.staminaBoostPct,
-            exploreBoostPct: g.exploreBoostPct,
-          }))
+        ? siteGuards.map((g) => {
+            const transferOwner = guardOwnerBySiteSlot.get(`${siteNum}:${g.slot}`);
+            const candidateRealm = transferOwner
+              ? realmByOwnerWallet.get(transferOwner.ownerWallet)
+              : undefined;
+            const matchedRealm =
+              candidateRealm && candidateRealm.aspectId === siteAspect
+                ? candidateRealm
+                : undefined;
+
+            return {
+              explorerId: `${entityHex}-slot-${g.slot}`,
+              slot: g.slot,
+              realmEntityId: matchedRealm?.entityId ?? '0x0',
+              realmId: matchedRealm?.realmId ?? 0,
+              ownerWallet: matchedRealm?.owner ?? '0x0',
+              aspectId: siteAspect,
+              category: g.category,
+              tier: g.tier,
+              troops: g.troops,
+              oathsMask: g.oathsMask,
+              oaths: decodeArmyOaths(g.oathsMask).oaths,
+              antidoteTier: g.antidoteRank,
+              damageBoostPct: g.damageBoostPct,
+              defenseBoostPct: g.defenseBoostPct,
+              staminaBoostPct: g.staminaBoostPct,
+              exploreBoostPct: g.exploreBoostPct,
+            };
+          })
         : [];
 
       const beastGuards: BeastGuardInfo[] = !hasControllingAspect
@@ -740,7 +792,9 @@ export {
   fetchLiveFrontierData,
   fetchPlayerHistory,
   fetchPlayerState,
+  fetchRealmEconomy,
   subscribeToHeraldUpdates,
   type LivePlayerState,
   type PlayerHistoryResult,
+  type RealmEconomySnapshot,
 };

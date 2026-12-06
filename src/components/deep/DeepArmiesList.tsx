@@ -1,5 +1,4 @@
 import React from 'react';
-import { Shield } from 'lucide-react';
 import type {
   AspectId,
   NormalizedArmy,
@@ -14,7 +13,8 @@ import {
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
 import { AspectEmblem } from '../common/AspectEmblem';
 import { AspectTopGlow, getAspectTopBorderStyle } from '../common/AspectGlow';
-import { GameIcon, getUnitIconName } from '../common/GameIcon';
+import { GameIcon, getUnitIconName, type GameIconName } from '../common/GameIcon';
+import { BoostPill, formatArmyBoostBadges, OathPill } from '../common/OathBadges';
 
 interface DeepArmiesListProps {
   deepArmies: NormalizedArmy[];
@@ -25,24 +25,44 @@ interface DeepArmiesListProps {
   onSelectPlayer: (realm: NormalizedRealm) => void;
 }
 
-function getActiveBoosts(army: NormalizedArmy): string[] {
-  const list: string[] = [];
-  if (army.damageBoostPct > 0) list.push(`+${army.damageBoostPct}% DMG`);
-  if (army.defenseBoostPct > 0) list.push(`-${army.defenseBoostPct}% DMG Taken`);
-  if (army.staminaBoostPct > 0) list.push(`+${army.staminaBoostPct}% Stamina`);
-  if (army.exploreBoostPct > 0) list.push(`+${army.exploreBoostPct}% Loot`);
-  if ((army.antidoteTier ?? 0) > 0) list.push(`Antidote T${army.antidoteTier}`);
-  return list;
-}
-
-function getOathPillClass(oathName: string): string {
-  if (oathName === 'Vitriol') {
-    return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+function getSiteAssignmentVisual(site: NormalizedDeepSite): {
+  icon: GameIconName;
+  label: string;
+  pillClass: string;
+} {
+  if (site.isHeart) {
+    return {
+      icon: 'heart',
+      label: `#${site.siteNumber} The Heart`,
+      pillClass: 'bg-[#F5C43D]/12 text-[#F5C43D] border-[#F5C43D]/35',
+    };
   }
-  if (oathName === 'Protection' || oathName === 'Giants') {
-    return 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+  if (site.kindCode === 1) {
+    return {
+      icon: 'core',
+      label: `#${site.siteNumber} Essence Core`,
+      pillClass: 'bg-[#A864F5]/12 text-[#d0a8ff] border-[#A864F5]/35',
+    };
   }
-  return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35';
+  if (site.kindCode === 2) {
+    return {
+      icon: 'mine',
+      label: `#${site.siteNumber} Labor Mine`,
+      pillClass: 'bg-orange-900/25 text-[#e69a5c] border-orange-700/45',
+    };
+  }
+  if (site.kindCode === 3) {
+    return {
+      icon: 'altar',
+      label: `#${site.siteNumber} Bane Altar`,
+      pillClass: 'bg-[#E53E3E]/12 text-[#f29999] border-[#E53E3E]/35',
+    };
+  }
+  return {
+    icon: 'archive',
+    label: `#${site.siteNumber} Archive`,
+    pillClass: 'bg-[#F3D08A]/10 text-[#F3D08A] border-[#F3D08A]/30',
+  };
 }
 
 export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
@@ -101,16 +121,14 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                   : army.guardingSiteNumber !== null
                     ? `${meta.name} Guard${army.guardSlot ? ` · Slot #${army.guardSlot}` : ''}`
                     : `Realm #${army.realmId}`;
-                const boosts = getActiveBoosts(army);
+                const boosts = formatArmyBoostBadges(army);
                 const guardedSite =
                   army.guardingSiteNumber !== null
                     ? siteByNumber.get(army.guardingSiteNumber)
                     : undefined;
-                const siteLabel = guardedSite
-                  ? guardedSite.isHeart
-                    ? 'The Heart'
-                    : guardedSite.kindName
-                  : '';
+                const siteBadge = guardedSite
+                  ? getSiteAssignmentVisual(guardedSite)
+                  : null;
 
                 return (
                   <tr
@@ -150,15 +168,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       {army.oaths.length > 0 ? (
                         <div className="inline-flex items-center gap-1">
                           {army.oaths.map((oath) => (
-                            <span
-                              key={oath.bit}
-                              title={`${oath.name} (${oath.aspectName}): ${oath.effect}`}
-                              className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${getOathPillClass(
-                                oath.name
-                              )}`}
-                            >
-                              {oath.name}
-                            </span>
+                            <OathPill key={oath.bit} oath={oath} />
                           ))}
                         </div>
                       ) : (
@@ -170,12 +180,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       {boosts.length > 0 ? (
                         <div className="inline-flex items-center gap-1">
                           {boosts.map((b) => (
-                            <span
-                              key={b}
-                              className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-medium"
-                            >
-                              {b}
-                            </span>
+                            <BoostPill key={b} label={b} />
                           ))}
                         </div>
                       ) : (
@@ -184,10 +189,12 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">
-                      {guardedSite ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 font-medium text-[11px]">
-                          <Shield className="h-3 w-3 shrink-0" />
-                          Guarding #{guardedSite.siteNumber} {siteLabel}
+                      {siteBadge ? (
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border font-medium text-[11px] ${siteBadge.pillClass}`}
+                        >
+                          <GameIcon name={siteBadge.icon} size="xs" />
+                          <span>{siteBadge.label}</span>
                         </span>
                       ) : (
                         <span className="text-slate-400 text-[11px]">Roaming</span>

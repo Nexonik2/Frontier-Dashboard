@@ -18,6 +18,7 @@ import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
 import { AspectEmblem } from './common/AspectEmblem';
 import { AspectTopGlow, getAspectTopBorderStyle } from './common/AspectGlow';
 import { InfoPopover } from './common/InfoPopover';
+import { getGloryTextClass } from './common/OathBadges';
 
 interface WarRoomViewProps {
   data: FrontierDashboardData;
@@ -565,7 +566,7 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                     </td>
 
                     <td className="py-3 px-3 sm:px-4 text-right font-mono">
-                      <span className={eligible ? 'text-emerald-300 font-bold' : 'text-slate-400'}>
+                      <span className={getGloryTextClass(realm.glory)}>
                         {formatNumber(realm.glory, 1)}
                       </span>
                     </td>
