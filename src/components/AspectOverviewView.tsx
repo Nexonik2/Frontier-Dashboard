@@ -188,6 +188,21 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
     });
   }, [realms, priorDayActivity, questStatusByRealmHex]);
 
+  const teamBaneStatusByAspect = useMemo(() => {
+    const map: Partial<Record<AspectId, { completed: number; target: number; lifted: boolean }>> = {};
+    for (const id of teamBaneAspects) {
+      const summary = aspectBaneBreakdown.find((b) => b.id === id);
+      const completed = summary?.completed ?? 0;
+      const target = summary?.target ?? 1;
+      map[id] = {
+        completed,
+        target,
+        lifted: Boolean(summary?.loaded && completed >= target),
+      };
+    }
+    return map;
+  }, [teamBaneAspects, aspectBaneBreakdown]);
+
   const comparisonRows = useMemo(() => {
     return ([1, 2, 3, 4] as AspectId[]).map((id) => {
       const m = ASPECT_META[id];
@@ -227,9 +242,10 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
         totalTroops,
         avgTroopsPerPlayer: members.length > 0 ? totalTroops / members.length : 0,
         tiers,
+        teamBane: teamBaneStatusByAspect[id],
       };
     });
-  }, [realms, armies, altarBars]);
+  }, [realms, armies, altarBars, teamBaneStatusByAspect]);
 
   const strengthRankedRows = useMemo(
     () => [...comparisonRows].sort((a, b) => b.totalTroops - a.totalTroops),
@@ -324,10 +340,13 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
       <AspectFilterBar
         selectedAspect={selectedAspect}
         onSelectAspect={setSelectedAspect}
+        teamBaneStatus={teamBaneStatusByAspect}
       />
 
       <AspectKpiCards
         selectedAspect={selectedAspect}
+        hasWorldBane={hasWorldBane}
+        teamBaneAspects={teamBaneAspects}
         isBaneActiveToday={isBaneActiveToday}
         hasTeamBane={hasTeamBane}
         baneLiftTarget={metrics.baneLiftTarget}
@@ -340,6 +359,7 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
         totalTroops={metrics.totalTroops}
         armyCount={metrics.scopedArmies.length}
         tierBreakdown={metrics.tierBreakdown}
+        onSelectAspect={setSelectedAspect}
       />
 
       {selectedAspect !== 'ALL' && activeMeta && (
@@ -366,7 +386,11 @@ export const AspectOverviewView: React.FC<AspectOverviewViewProps> = ({
         dailyActivity={dailyActivity}
       />
 
-      <AspectComparisonTable rows={comparisonRows} selectedAspect={selectedAspect} />
+      <AspectComparisonTable
+        rows={comparisonRows}
+        selectedAspect={selectedAspect}
+        onSelectAspect={setSelectedAspect}
+      />
 
       <AspectTacticalLists
         selectedAspect={selectedAspect}

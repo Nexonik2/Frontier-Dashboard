@@ -1,12 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
-import type { GameSummary } from '../types/frontier';
-import { formatCountdown, formatNumber } from '../utils/parsers';
+import type { AspectId, GameSummary } from '../types/frontier';
+import {
+  ASPECT_META,
+  formatCountdown,
+  formatNumber,
+  type TeamBaneAspectStatus,
+} from '../utils/parsers';
+import { AspectEmblem } from './common/AspectEmblem';
 import { GameIcon, type GameIconName } from './common/GameIcon';
 
 interface SeasonStatusBarProps {
   game: GameSummary;
   worldBaneKind: number;
+  teamBaneStatus?: Partial<Record<AspectId, TeamBaneAspectStatus>>;
 }
 
 const WORLD_BANE_LABELS: Record<
@@ -33,6 +40,7 @@ const WORLD_BANE_LABELS: Record<
 export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
   game,
   worldBaneKind,
+  teamBaneStatus,
 }) => {
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [baneOpen, setBaneOpen] = useState(false);
@@ -55,6 +63,9 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
   }, [baneOpen]);
 
   const activeBane = worldBaneKind > 0 ? WORLD_BANE_LABELS[worldBaneKind] : null;
+  const teamBaneList = ([1, 2, 3, 4] as AspectId[])
+    .map((id) => teamBaneStatus?.[id])
+    .filter((entry): entry is TeamBaneAspectStatus => Boolean(entry));
   const displayDay = Math.max(0, game.day_index ?? 0) + 1;
   const nextDayHours = Math.round((game.next_day_length || 86400) / 3600);
 
@@ -96,8 +107,37 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
         </span>
       </div>
 
-      {/* Right: World Bane Status & Info Popover */}
-      <div className="relative">
+      {/* Right: Team Bane Pills + World Bane Status & Info Popover */}
+      <div className="relative flex flex-wrap items-center gap-2">
+        {teamBaneList.map((tb) => {
+          const meta = ASPECT_META[tb.aspectId];
+          return (
+            <button
+              key={tb.aspectId}
+              type="button"
+              onClick={() => setBaneOpen((v) => !v)}
+              title={
+                tb.lifted
+                  ? `${meta.name} Team Bane lifted early (${tb.completed}/${tb.target})`
+                  : `${meta.name} active Team Bane (${tb.completed}/${tb.target} quests completed to lift)`
+              }
+              className={`px-2.5 py-1.5 rounded-lg border inline-flex items-center gap-1.5 font-medium transition cursor-pointer ${
+                tb.lifted
+                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-200 hover:bg-rose-500/22'
+              }`}
+            >
+              <AspectEmblem aspectId={tb.aspectId} size="xs" />
+              <span>
+                {tb.lifted ? `${meta.name} Lifted` : `Team Bane: ${meta.name}`}
+              </span>
+              <span className="font-mono text-[11px] opacity-85">
+                {tb.completed}/{tb.target}
+              </span>
+            </button>
+          );
+        })}
+
         <button
           onClick={() => setBaneOpen((v) => !v)}
           className={`w-full sm:w-auto justify-between sm:justify-start px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 font-medium transition cursor-pointer ${
@@ -123,7 +163,7 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
         </button>
 
         {baneOpen && (
-          <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 mt-2 w-auto sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-3.5 sm:p-4 text-left z-40 space-y-2.5">
+          <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-full mt-2 w-auto sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-xl bg-slate-900 border border-slate-700/90 shadow-2xl p-3.5 sm:p-4 text-left z-40 space-y-2.5">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <span className="text-xs font-bold text-slate-100">
                 {activeBane ? `Active World Bane: ${activeBane.title}` : 'Normal World Conditions'}
@@ -141,6 +181,37 @@ export const SeasonStatusBar: React.FC<SeasonStatusBarProps> = ({
                 ? activeBane.effect
                 : 'No World Bane occurs during the season’s first 3 days; each clear day thereafter raises next-day odds by +10%.'}
             </p>
+
+            {teamBaneList.length > 0 && (
+              <div className="p-2.5 rounded-lg bg-rose-950/30 border border-rose-500/30 space-y-1.5">
+                <div className="text-[11px] font-semibold text-rose-200">
+                  Active Team Bane{teamBaneList.length > 1 ? 's' : ''} Today
+                </div>
+                {teamBaneList.map((tb) => {
+                  const meta = ASPECT_META[tb.aspectId];
+                  return (
+                    <div
+                      key={tb.aspectId}
+                      className="flex items-center justify-between text-[11px]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <AspectEmblem aspectId={tb.aspectId} size="xs" />
+                        <span className={`font-semibold ${meta.badgeText}`}>
+                          {meta.name}
+                        </span>
+                      </span>
+                      <span
+                        className={`font-mono ${
+                          tb.lifted ? 'text-emerald-300' : 'text-rose-200'
+                        }`}
+                      >
+                        {tb.completed}/{tb.target} {tb.lifted ? '· Lifted' : 'quests'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
               <strong className="text-slate-200">Lifting a Bane:</strong> On Bane days, Bane

@@ -1,4 +1,49 @@
-import type { ArmyOathInfo, AspectId, AspectMeta } from '../types/frontier';
+import type {
+  ArmyOathInfo,
+  AspectId,
+  AspectMeta,
+  NormalizedRealm,
+} from '../types/frontier';
+
+export interface TeamBaneAspectStatus {
+  aspectId: AspectId;
+  completed: number;
+  target: number;
+  lifted: boolean;
+}
+
+export function getTeamBaneStatusByAspect(
+  realms: NormalizedRealm[],
+  priorDayActivity: Record<AspectId, number> | undefined,
+  teamBaneAspects: AspectId[] | undefined
+): Partial<Record<AspectId, TeamBaneAspectStatus>> {
+  const result: Partial<Record<AspectId, TeamBaneAspectStatus>> = {};
+  if (!teamBaneAspects || teamBaneAspects.length === 0) return result;
+
+  for (const aspectId of teamBaneAspects) {
+    const members = realms.filter((r) => r.aspectId === aspectId);
+    const priorActive = priorDayActivity?.[aspectId] ?? 0;
+    const target = Math.max(1, Math.ceil(priorActive * 0.25));
+    let completed = 0;
+    for (const m of members) {
+      if (
+        m.questCompletedLevel > 0 ||
+        m.questLaborGranted > 0 ||
+        m.questEssenceGranted > 0
+      ) {
+        completed += 1;
+      }
+    }
+    result[aspectId] = {
+      aspectId,
+      completed,
+      target,
+      lifted: members.length > 0 && completed >= target,
+    };
+  }
+
+  return result;
+}
 
 export const SCALE_1E9 = 1_000_000_000n;
 

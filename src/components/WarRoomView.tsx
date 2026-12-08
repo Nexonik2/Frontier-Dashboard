@@ -13,7 +13,11 @@ import type {
   GameSummary,
   NormalizedRealm,
 } from '../types/frontier';
-import { ASPECT_META, formatNumber } from '../utils/parsers';
+import {
+  ASPECT_META,
+  formatNumber,
+  getTeamBaneStatusByAspect,
+} from '../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../utils/identity';
 import { AspectEmblem } from './common/AspectEmblem';
 import { AspectTopGlow, getAspectTopBorderStyle } from './common/AspectGlow';
@@ -114,6 +118,16 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
 
   const { game, realms, armies } = data;
   const finishHeight = game.aspect_race.finish_height || 10000;
+
+  const teamBaneByAspect = useMemo(
+    () =>
+      getTeamBaneStatusByAspect(
+        realms,
+        data.priorDayActivity,
+        data.teamBaneAspects
+      ),
+    [realms, data.priorDayActivity, data.teamBaneAspects]
+  );
 
   const handleSort = (field: SortField) => {
     if (sortBy === field) {
@@ -340,6 +354,27 @@ export const WarRoomView: React.FC<WarRoomViewProps> = ({
                     {st.isWinner && (
                       <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1 font-bold shrink-0">
                         <Trophy className="h-3 w-3" /> Winner
+                      </span>
+                    )}
+                    {teamBaneByAspect[st.id] && (
+                      <span
+                        title={
+                          teamBaneByAspect[st.id]!.lifted
+                            ? `${st.meta.name} Team Bane lifted early (${teamBaneByAspect[st.id]!.completed}/${teamBaneByAspect[st.id]!.target})`
+                            : `${st.meta.name} active Team Bane (${teamBaneByAspect[st.id]!.completed}/${teamBaneByAspect[st.id]!.target} quests completed to lift)`
+                        }
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+                          teamBaneByAspect[st.id]!.lifted
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                            : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                        }`}
+                      >
+                        <span>
+                          {teamBaneByAspect[st.id]!.lifted ? 'Bane Lifted' : 'Team Bane'}
+                        </span>
+                        <span className="font-mono opacity-85">
+                          {teamBaneByAspect[st.id]!.completed}/{teamBaneByAspect[st.id]!.target}
+                        </span>
                       </span>
                     )}
                   </div>

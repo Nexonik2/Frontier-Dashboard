@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchLiveFrontierData, subscribeToHeraldUpdates } from './api/heraldClient';
 import { AspectOverviewView } from './components/AspectOverviewView';
 import { BattleSimulatorView } from './components/BattleSimulatorView';
@@ -8,6 +8,7 @@ import { PlayerInspectDrawer } from './components/PlayerInspectDrawer';
 import { SeasonStatusBar } from './components/SeasonStatusBar';
 import { WarRoomView } from './components/WarRoomView';
 import type { FrontierDashboardData, NormalizedRealm, TabKey } from './types/frontier';
+import { getTeamBaneStatusByAspect } from './utils/parsers';
 import {
   fetchPlayerProfiles,
   loadCachedProfiles,
@@ -60,6 +61,17 @@ export function App() {
   }, [loadData]);
 
   const isPreSeason = liveData !== null && liveData.game.status !== 'Live';
+  const teamBaneStatus = useMemo(
+    () =>
+      liveData
+        ? getTeamBaneStatusByAspect(
+            liveData.realms,
+            liveData.priorDayActivity,
+            liveData.teamBaneAspects
+          )
+        : undefined,
+    [liveData]
+  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -102,6 +114,7 @@ export function App() {
               <SeasonStatusBar
                 game={liveData.game}
                 worldBaneKind={liveData.worldBaneKind}
+                teamBaneStatus={teamBaneStatus}
               />
             )}
 

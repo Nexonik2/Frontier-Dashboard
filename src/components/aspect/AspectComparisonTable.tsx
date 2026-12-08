@@ -12,11 +12,17 @@ export interface AspectComparisonRow {
   altarBar: number;
   totalTroops: number;
   avgTroopsPerPlayer: number;
+  teamBane?: {
+    completed: number;
+    target: number;
+    lifted: boolean;
+  };
 }
 
 interface AspectComparisonTableProps {
   rows: AspectComparisonRow[];
   selectedAspect: AspectId | 'ALL';
+  onSelectAspect?: (aspectId: AspectId) => void;
 }
 
 type ComparisonSortField = 'realms' | 'fielded' | 'troops' | 'avgTroops' | 'altar';
@@ -25,6 +31,7 @@ type SortDirection = 'desc' | 'asc';
 export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
   rows,
   selectedAspect,
+  onSelectAspect,
 }) => {
   const [sortField, setSortField] = useState<ComparisonSortField>('troops');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
@@ -150,12 +157,35 @@ export const AspectComparisonTable: React.FC<AspectComparisonTableProps> = ({
                   } ${isHighlighted ? 'opacity-100' : 'opacity-45'}`}
                 >
                   <td className="py-3 px-3 sm:px-4 whitespace-nowrap">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${row.meta.badgeBg} ${row.meta.badgeText} ${row.meta.border}`}
-                    >
-                      <AspectEmblem aspectId={row.id} size="xs" />
-                      {row.meta.name}
-                    </span>
+                    <div className="inline-flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${row.meta.badgeBg} ${row.meta.badgeText} ${row.meta.border}`}
+                      >
+                        <AspectEmblem aspectId={row.id} size="xs" />
+                        {row.meta.name}
+                      </span>
+                      {row.teamBane && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectAspect?.(row.id)}
+                          title={
+                            row.teamBane.lifted
+                              ? `${row.meta.name} Team Bane lifted (${row.teamBane.completed}/${row.teamBane.target})`
+                              : `${row.meta.name} active Team Bane (${row.teamBane.completed}/${row.teamBane.target}) — click to inspect`
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
+                            row.teamBane.lifted
+                              ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20'
+                              : 'bg-rose-500/15 border-rose-500/40 text-rose-300 hover:bg-rose-500/25'
+                          }`}
+                        >
+                          <span>{row.teamBane.lifted ? 'Bane Lifted' : 'Team Bane'}</span>
+                          <span className="font-mono opacity-85">
+                            {row.teamBane.completed}/{row.teamBane.target}
+                          </span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2.5 px-3 sm:px-4 text-right font-mono text-slate-200 whitespace-nowrap">
                     {row.memberCount}

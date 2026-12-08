@@ -464,15 +464,23 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   ? 3.0
                   : 2.1;
 
-              const bottomLabel = aspectMeta
-                ? `${site.guardSlotsUsed}/${maxSlots}`
-                : site.isBeastGuarded
+              const troopLabel =
+                site.guardTroops > 0
                   ? formatCompactTroops(site.guardTroops)
                   : 'Open';
+              const slotSuffix = aspectMeta
+                ? ` (${site.guardSlotsUsed}/${maxSlots})`
+                : '';
+              const fullPillText = `${troopLabel}${slotSuffix}`;
 
-              const iconSize = radius < 21 ? 16 : radius < 29 ? 20 : 24;
+              const iconSize = radius < 21 ? 15 : radius < 29 ? 19 : 23;
               const numberFontSize = radius < 22 ? 8 : 9.2;
-              const bottomFontSize = radius < 22 ? 8 : 9.5;
+              const pillFontSize = radius < 22 ? 7.2 : 8.2;
+              const pillHeight = radius < 22 ? 12 : 14;
+              const pillWidth = Math.max(
+                radius < 22 ? 28 : 34,
+                Math.ceil(fullPillText.length * pillFontSize * 0.62 + 10)
+              );
               const badgeRadius = radius < 22 ? 7.2 : 8.8;
               const skullSize = radius < 22 ? 10 : 12.5;
 
@@ -537,13 +545,13 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
 
                   {/* Heart +2/tick Badge */}
                   {site.isHeart && (
-                    <g transform={`translate(0, ${-radius - 12})`}>
+                    <g transform={`translate(0, ${-radius - 10.5})`}>
                       <rect
-                        x={-22}
-                        y={-7.5}
-                        width={44}
-                        height={14}
-                        rx={7}
+                        x={-21}
+                        y={-6.75}
+                        width={42}
+                        height={13.5}
+                        rx={6.75}
                         fill="#451a03"
                         stroke="#f59e0b"
                         strokeOpacity={0.9}
@@ -551,10 +559,10 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                       />
                       <text
                         x={0}
-                        y={3}
+                        y={2.8}
                         textAnchor="middle"
                         fill="#fcd34d"
-                        fontSize={8.5}
+                        fontSize={8.2}
                         fontWeight={700}
                       >
                         +2/tick
@@ -565,7 +573,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   {/* Top Line: #SiteNumber */}
                   <text
                     x={0}
-                    y={-radius * 0.42}
+                    y={-radius * 0.47}
                     textAnchor="middle"
                     fill={aspectMeta ? '#f8fafc' : '#cbd5e1'}
                     fontSize={numberFontSize}
@@ -579,32 +587,48 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   <image
                     href={GAME_ICON_SRC[siteVisual.icon]}
                     x={-iconSize / 2}
-                    y={-iconSize / 2 + 0.5}
+                    y={-iconSize / 2 - 1.5}
                     width={iconSize}
                     height={iconSize}
                     preserveAspectRatio="xMidYMid meet"
                   />
 
-                  {/* Bottom Line: Slot Fill or Beast Troop Count */}
-                  <text
-                    x={0}
-                    y={radius * 0.69}
-                    textAnchor="middle"
-                    fill={
-                      aspectMeta
-                        ? aspectMeta.color
-                        : site.isBeastGuarded
-                          ? '#f1f5f9'
-                          : '#94a3b8'
-                    }
-                    fontSize={bottomFontSize}
-                    fontFamily="monospace"
-                    fontWeight={700}
-                  >
-                    {bottomLabel}
-                  </text>
+                  {/* Unified Bottom Pill: Total Defenders + Slot Ratio (e.g. "62k (4/4)") */}
+                  <g transform={`translate(0, ${(radius * 0.72).toFixed(2)})`}>
+                    <rect
+                      x={-pillWidth / 2}
+                      y={-pillHeight / 2}
+                      width={pillWidth}
+                      height={pillHeight}
+                      rx={pillHeight / 2}
+                      fill="#090b10"
+                      fillOpacity={0.95}
+                      stroke={aspectMeta ? aspectMeta.color : '#475569'}
+                      strokeOpacity={aspectMeta ? 0.8 : 0.75}
+                      strokeWidth={1.1}
+                    />
+                    <text
+                      x={0}
+                      y={pillFontSize * 0.36}
+                      textAnchor="middle"
+                      fontSize={pillFontSize}
+                      fontFamily="monospace"
+                    >
+                      <tspan
+                        fill={site.guardTroops > 0 ? '#f8fafc' : '#94a3b8'}
+                        fontWeight={700}
+                      >
+                        {troopLabel}
+                      </tspan>
+                      {slotSuffix && (
+                        <tspan fill="#a8b3c7" fontWeight={600}>
+                          {slotSuffix}
+                        </tspan>
+                      )}
+                    </text>
+                  </g>
 
-                  {/* Corner Beast Skull Badge when Beast Guarded */}
+                  {/* Corner Badge: Beast Skull (only on Beast-guarded sites) */}
                   {site.isBeastGuarded && (
                     <g
                       transform={`translate(${(radius * 0.66).toFixed(2)}, ${(-radius * 0.56).toFixed(2)})`}

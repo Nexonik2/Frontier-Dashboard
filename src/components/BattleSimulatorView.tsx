@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  GripVertical,
   Minus,
   Plus,
   RotateCcw,
@@ -216,6 +217,8 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     createDefaultEncounter({ id: 'enc-1' }),
   ]);
   const [activeEncounterIdx, setActiveEncounterIdx] = useState<number>(0);
+  const [draggedEncounterIdx, setDraggedEncounterIdx] = useState<number | null>(null);
+  const [dragOverEncounterIdx, setDragOverEncounterIdx] = useState<number | null>(null);
 
   const [selectedLiveArmyId, setSelectedLiveArmyId] = useState<string>('');
   const [advancedMode, setAdvancedMode] = useState<boolean>(false);
@@ -247,6 +250,36 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
     setEncounters((prev) =>
       prev.map((enc, idx) => (idx === safeActiveIdx ? { ...enc, ...patch } : enc))
     );
+  };
+
+  const handleReorderEncounters = (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx === toIdx ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= encounters.length ||
+      toIdx >= encounters.length
+    ) {
+      return;
+    }
+    const activeId = encounters[safeActiveIdx]?.id;
+    const next = [...encounters];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    // Fight #1 never has pre-fight Deep travel ticks
+    const normalized = next.map((enc, i) =>
+      i === 0 && enc.deepTicksBefore > 0 ? { ...enc, deepTicksBefore: 0 } : enc
+    );
+    setEncounters(normalized);
+    if (activeId) {
+      const newIdx = normalized.findIndex((e) => e.id === activeId);
+      if (newIdx !== -1) setActiveEncounterIdx(newIdx);
+    }
+  };
+
+  const clearEncounterDrag = () => {
+    setDraggedEncounterIdx(null);
+    setDragOverEncounterIdx(null);
   };
 
   const realmByEntityId = useMemo(() => {
@@ -878,26 +911,64 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
             </select>
           </div>
 
-          {/* Encounter Queue Tabs (shown when 2+ consecutive fights are queued) */}
+          {/* Encounter Queue Tabs (draggable to reorder when 2+ consecutive fights are queued) */}
           {isMultiFight && (
             <div className="flex flex-wrap items-center gap-1.5">
               {encounters.map((enc, idx) => {
                 const stepRes = sequenceResult.steps[idx];
                 const isActive = idx === safeActiveIdx;
                 const won = stepRes?.result.victory;
+                const isDragging = draggedEncounterIdx === idx;
+                const isDropTarget =
+                  dragOverEncounterIdx === idx &&
+                  draggedEncounterIdx !== null &&
+                  draggedEncounterIdx !== idx;
                 return (
                   <div
                     key={enc.id}
-                    className={`inline-flex items-center rounded-lg border text-[11px] font-semibold transition ${isActive
-                      ? 'bg-slate-800 border-[#E53E3E]/55 text-slate-100'
-                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                      }`}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggedEncounterIdx(idx);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverEncounterIdx !== idx) {
+                        setDragOverEncounterIdx(idx);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverEncounterIdx === idx) setDragOverEncounterIdx(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const from =
+                        draggedEncounterIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                      if (Number.isInteger(from)) {
+                        handleReorderEncounters(from, idx);
+                      }
+                      clearEncounterDrag();
+                    }}
+                    onDragEnd={clearEncounterDrag}
+                    title="Drag to reorder fight sequence"
+                    className={`inline-flex items-center rounded-lg border text-[11px] font-semibold transition cursor-grab active:cursor-grabbing ${
+                      isDragging ? 'opacity-45' : ''
+                    } ${
+                      isDropTarget
+                        ? 'border-[#c9a86a] ring-1 ring-[#c9a86a]/70 bg-[#c9a86a]/10 text-slate-100'
+                        : isActive
+                          ? 'bg-slate-800 border-[#E53E3E]/55 text-slate-100'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                    }`}
                   >
                     <button
                       type="button"
                       onClick={() => setActiveEncounterIdx(idx)}
-                      className="px-2.5 py-1 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="pl-1.5 pr-2 py-1 inline-flex items-center gap-1 cursor-pointer"
                     >
+                      <GripVertical className="h-3 w-3 text-slate-600 shrink-0" />
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${won ? 'bg-emerald-400' : 'bg-rose-400'
                           }`}
@@ -1428,61 +1499,107 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
           {isMultiFight ? (
             <div className="space-y-1.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Fight Progression (click to inspect)
+                Fight Progression (drag to reorder · click to inspect)
               </div>
               <div className="space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar pr-0.5">
                 {sequenceResult.steps.map((step, idx) => {
                   const isSelected = idx === safeActiveIdx;
+                  const isDragging = draggedEncounterIdx === idx;
+                  const isDropTarget =
+                    dragOverEncounterIdx === idx &&
+                    draggedEncounterIdx !== null &&
+                    draggedEncounterIdx !== idx;
                   return (
-                    <button
+                    <div
                       key={step.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
+                      draggable
                       onClick={() => setActiveEncounterIdx(idx)}
-                      className={`w-full text-left px-2.5 py-2 rounded-lg border transition cursor-pointer space-y-1 ${isSelected
-                        ? 'bg-slate-900 border-slate-600'
-                        : 'bg-slate-950/75 border-slate-800 hover:border-slate-700'
-                        }`}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setActiveEncounterIdx(idx);
+                        }
+                      }}
+                      onDragStart={(e) => {
+                        setDraggedEncounterIdx(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverEncounterIdx !== idx) {
+                          setDragOverEncounterIdx(idx);
+                        }
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverEncounterIdx === idx) setDragOverEncounterIdx(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from =
+                          draggedEncounterIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                        if (Number.isInteger(from)) {
+                          handleReorderEncounters(from, idx);
+                        }
+                        clearEncounterDrag();
+                      }}
+                      onDragEnd={clearEncounterDrag}
+                      className={`group w-full text-left px-2 py-2 rounded-lg border transition cursor-grab active:cursor-grabbing flex items-center gap-2 ${
+                        isDragging ? 'opacity-45' : ''
+                      } ${
+                        isDropTarget
+                          ? 'border-[#c9a86a] bg-[#c9a86a]/10 ring-1 ring-[#c9a86a]/60'
+                          : isSelected
+                            ? 'bg-slate-900 border-slate-600'
+                            : 'bg-slate-950/75 border-slate-800 hover:border-slate-700'
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-200 truncate">
-                          #{step.stepNumber} {step.label}{' '}
-                          <span className="font-mono text-[#e87a7a] font-normal">
-                            ({formatNumber(step.result.defenderStartTroops)})
+                      <GripVertical className="h-3.5 w-3.5 text-slate-600 group-hover:text-slate-400 shrink-0" />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-slate-200 truncate">
+                            #{step.stepNumber} {step.label}{' '}
+                            <span className="font-mono text-[#e87a7a] font-normal">
+                              ({formatNumber(step.result.defenderStartTroops)})
+                            </span>
                           </span>
-                        </span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${step.result.victory
-                            ? 'bg-[#6e9e77]/15 text-[#90bd98]'
-                            : 'bg-[#E53E3E]/15 text-[#e87a7a]'
-                            }`}
-                        >
-                          {step.result.victory
-                            ? `Win · ${step.result.totalAttacks}h`
-                            : 'Defeat'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-                        <span className="text-slate-400">
-                          {formatNumber(step.startAttackerTroops)} →{' '}
-                          <strong
-                            className={
-                              step.result.attackerSurvivingTroops > 0
-                                ? 'text-[#86b1cf]'
-                                : 'text-[#e87a7a]'
-                            }
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded font-semibold shrink-0 ${step.result.victory
+                              ? 'bg-[#6e9e77]/15 text-[#90bd98]'
+                              : 'bg-[#E53E3E]/15 text-[#e87a7a]'
+                              }`}
                           >
-                            {formatNumber(step.result.attackerSurvivingTroops)}
-                          </strong>
-                        </span>
-                        <span className="text-slate-500">
-                          -{formatNumber(step.result.attackerTroopsLost)}
-                          {step.bleedLost > 0
-                            ? ` · -${formatNumber(step.bleedLost)} poison`
-                            : ''}
-                        </span>
+                            {step.result.victory
+                              ? `Win · ${step.result.totalAttacks}h`
+                              : 'Defeat'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                          <span className="text-slate-400">
+                            {formatNumber(step.startAttackerTroops)} →{' '}
+                            <strong
+                              className={
+                                step.result.attackerSurvivingTroops > 0
+                                  ? 'text-[#86b1cf]'
+                                  : 'text-[#e87a7a]'
+                              }
+                            >
+                              {formatNumber(step.result.attackerSurvivingTroops)}
+                            </strong>
+                          </span>
+                          <span className="text-slate-500">
+                            -{formatNumber(step.result.attackerTroopsLost)}
+                            {step.bleedLost > 0
+                              ? ` · -${formatNumber(step.bleedLost)} poison`
+                              : ''}
+                          </span>
+                        </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
