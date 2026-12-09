@@ -62,17 +62,23 @@ async function fetchMultiPageHistory(
   const PAGE_SIZE = 500;
   const MAX_PAGES = 3;
 
+  let cursor: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const offset = page * PAGE_SIZE;
-    const res = await fetchCachedJson<{ total?: number; items?: RawHistoryItem[] }>(
-      `${HERALD_BASE}/games/${gameId}/history?limit=${PAGE_SIZE}&offset=${offset}`,
-      forceRefresh
-    );
+    const url: string = cursor
+      ? `${HERALD_BASE}/games/${gameId}/history?limit=${PAGE_SIZE}&before=${encodeURIComponent(cursor)}`
+      : `${HERALD_BASE}/games/${gameId}/history?limit=${PAGE_SIZE}`;
+    const res: {
+      items?: RawHistoryItem[];
+      next_cursor?: string | null;
+    } = await fetchCachedJson<{
+      items?: RawHistoryItem[];
+      next_cursor?: string | null;
+    }>(url, forceRefresh);
     const items = res.items ?? [];
     allItems.push(...items);
 
-    if (items.length < PAGE_SIZE) break;
-    if (typeof res.total === 'number' && offset + items.length >= res.total) break;
+    if (items.length < PAGE_SIZE || !res.next_cursor) break;
+    cursor = res.next_cursor;
   }
 
   return allItems;

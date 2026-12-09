@@ -234,9 +234,10 @@ export async function fetchPlayerHistory(
     };
   }
 
-  const res = await fetchCachedJson<{ items: RawHistoryItem[] }>(
-    `${HERALD_BASE}/games/${gameId}/history?owner=${wallet}&limit=500&offset=0`
-  );
+  const res = await fetchCachedJson<{
+    items?: RawHistoryItem[];
+    next_cursor?: string | null;
+  }>(`${HERALD_BASE}/games/${gameId}/history?owner=${wallet}&limit=500`);
 
   const rawItems = res.items ?? [];
 
