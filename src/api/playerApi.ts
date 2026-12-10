@@ -89,6 +89,24 @@ export async function fetchRealmEconomy(
     research: decodeRealmKnowledge(0n),
   };
 
+  const nowSec = Math.floor(Date.now() / 1000);
+  const baseBalance: Record<ResourceMetricKey, number> = {
+    labor: 0,
+    wheat: 0,
+    essence: 0,
+    knights: 0,
+    archers: 0,
+    scouts: 0,
+  };
+  const accruedBalance: Record<ResourceMetricKey, number> = {
+    labor: 0,
+    wheat: 0,
+    essence: 0,
+    knights: 0,
+    archers: 0,
+    scouts: 0,
+  };
+
   for (const mod of snap.models ?? []) {
     if (mod.model === 'ResourceBalance') {
       for (const row of mod.rows ?? []) {
@@ -97,7 +115,7 @@ export async function fetchRealmEconomy(
         const rType = Number(parseBigIntSafe(v.resource_type));
         const key = RESOURCE_TYPE_KEY[rType];
         if (!key) continue;
-        economy[key].stored = parseScaled1e9(v.balance);
+        baseBalance[key] = parseScaled1e9(v.balance);
       }
     } else if (mod.model === 'ResourceProduction') {
       for (const row of mod.rows ?? []) {
@@ -110,6 +128,14 @@ export async function fetchRealmEconomy(
         const rawRatePerSec = Number(parseBigIntSafe(v.production_rate)) / 1e9;
         economy[key].buildingCount = bldgs;
         economy[key].ratePerHour = Math.round(rawRatePerSec * 3600);
+
+        const lastSettledAt = Number(parseBigIntSafe(v.last_settled_at));
+        if (rawRatePerSec > 0 && lastSettledAt > 0 && nowSec > lastSettledAt) {
+          const rawOutputLeft = parseBigIntSafe(v.output_amount_left);
+          const outputCap =
+            rawOutputLeft >= 1n << 120n ? Infinity : parseScaled1e9(v.output_amount_left);
+          accruedBalance[key] = Math.min(outputCap, (nowSec - lastSettledAt) * rawRatePerSec);
+        }
       }
     } else if (mod.model === 'RealmKnowledge') {
       for (const row of mod.rows ?? []) {
@@ -119,6 +145,18 @@ export async function fetchRealmEconomy(
         break;
       }
     }
+  }
+
+  const metricKeys: ResourceMetricKey[] = [
+    'labor',
+    'wheat',
+    'essence',
+    'knights',
+    'archers',
+    'scouts',
+  ];
+  for (const key of metricKeys) {
+    economy[key].stored = baseBalance[key] + accruedBalance[key];
   }
 
   return economy;
