@@ -1,6 +1,6 @@
 import type { GameSummary } from '../types/frontier';
 import { normalizeHexId, parseBigIntSafe, parseScaled1e9 } from '../utils/parsers';
-import { fetchCachedJson, HERALD_BASE } from './httpCache';
+import { fetchCachedJson, fetchSnapshotModels, HERALD_BASE } from './httpCache';
 
 export interface ResourceEconomyMetric {
   stored: number;
@@ -73,13 +73,9 @@ export async function fetchRealmEconomy(
   const targetHex = normalizeHexId(realmEntityId);
   if (!gameId || targetHex === '0x0') return null;
 
-  const snap = await fetchCachedJson<{
-    models?: Array<{
-      model: string;
-      rows?: Array<{ value: Record<string, any> }>;
-    }>;
-  }>(
-    `${HERALD_BASE}/games/${gameId}/snapshot?models=ResourceProduction,ResourceBalance,RealmKnowledge`,
+  const snap = await fetchSnapshotModels<Record<string, any>>(
+    gameId,
+    ['ResourceProduction', 'ResourceBalance', 'RealmKnowledge'],
     forceRefresh
   );
 

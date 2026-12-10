@@ -21,7 +21,12 @@ import {
   VITRIOL_BLEED_SAVED_PER_TICK,
   VITRIOL_OATH_BIT,
 } from '../utils/parsers';
-import { fetchCachedJson, HERALD_BASE, subscribeToHeraldUpdates } from './httpCache';
+import {
+  fetchCachedJson,
+  fetchSnapshotModels,
+  HERALD_BASE,
+  subscribeToHeraldUpdates,
+} from './httpCache';
 import {
   fetchPlayerHistory,
   normalizeTroopCategory,
@@ -54,34 +59,70 @@ function parseBoostPercent(rawBps: string | number | null | undefined): number {
   return raw >= 100 ? Number((raw / 100).toFixed(1)) : raw;
 }
 
-async function fetchMultiPageHistory(
+// Pre-split into parallel batches well below Herald's 100,000-row /snapshot cap
+// (auto-bisected further via fetchSnapshotModels if any batch grows past 100k rows).
+const SNAPSHOT_BATCHES: readonly (readonly string[])[] = [
+  ['Structure'],
+  ['Guard'],
+  ['ExplorerTroops', 'ArmyProgress', 'ArmyDay', 'QuestProgress', 'LaborGrant'],
+  [
+    'HomeAspect',
+    'DeepSite',
+    'DeepArmy',
+    'DeepTick',
+    'DeepDay',
+    'WorldBane',
+    'TeamBane',
+    'AspectActivity',
+    'AltarBar',
+    'Seal',
+    'QuestBoost',
+  ],
+];
+
+async function fetchAllAspectMembers(
   gameId: number,
   forceRefresh: boolean
-): Promise<RawHistoryItem[]> {
-  const allItems: RawHistoryItem[] = [];
-  const PAGE_SIZE = 500;
-  const MAX_PAGES = 3;
+): Promise<Map<string, { glory: number; rank: number; owner: string; realmId: number }>> {
+  const memberByRealmHex = new Map<
+    string,
+    { glory: number; rank: number; owner: string; realmId: number }
+  >();
 
-  let cursor: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const url: string = cursor
-      ? `${HERALD_BASE}/games/${gameId}/history?limit=${PAGE_SIZE}&before=${encodeURIComponent(cursor)}`
-      : `${HERALD_BASE}/games/${gameId}/history?limit=${PAGE_SIZE}`;
-    const res: {
-      items?: RawHistoryItem[];
-      next_cursor?: string | null;
-    } = await fetchCachedJson<{
-      items?: RawHistoryItem[];
-      next_cursor?: string | null;
-    }>(url, forceRefresh);
-    const items = res.items ?? [];
-    allItems.push(...items);
+  await Promise.all(
+    ([1, 2, 3, 4] as AspectId[]).map(async (aspectId) => {
+      for (let offset = 0; ; offset += 100) {
+        const page = await fetchCachedJson<{
+          total: number;
+          limit: number;
+          members: Array<{
+            rank: number;
+            entity_id: string;
+            realm_id: number;
+            owner: string;
+            glory: string;
+          }>;
+        }>(
+          `${HERALD_BASE}/games/${gameId}/aspects/${aspectId}/members?limit=100&offset=${offset}`,
+          forceRefresh
+        );
 
-    if (items.length < PAGE_SIZE || !res.next_cursor) break;
-    cursor = res.next_cursor;
-  }
+        for (const m of page.members) {
+          const hexId = normalizeHexId(m.entity_id);
+          memberByRealmHex.set(hexId, {
+            glory: parseScaled1e9(m.glory),
+            rank: m.rank,
+            owner: m.owner.toLowerCase(),
+            realmId: m.realm_id,
+          });
+        }
 
-  return allItems;
+        if (offset + page.limit >= page.total) break;
+      }
+    })
+  );
+
+  return memberByRealmHex;
 }
 
 async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDashboardData> {
@@ -104,92 +145,54 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
   const gid = game.game_id;
   const activeDayIndex = Math.max(0, game.day_index ?? 0);
 
-  // Release 38 verified snapshot models (DeepGuard removed in Release 38)
-  const modelsParam = [
-    'Structure',
-    'HomeAspect',
-    'DeepSite',
-    'DeepArmy',
-    'DeepTick',
-    'DeepDay',
-    'Guard',
-    'ExplorerTroops',
-    'ArmySlot',
-    'ArmyProgress',
-    'ArmyDay',
-    'WorldBane',
-    'TeamBane',
-    'AspectActivity',
-    'AltarBar',
-    'QuestProgress',
-    'LaborGrant',
-    'Seal',
-    'QuestBoost',
-  ].join(',');
-
-  const [snapshotRes, rawHistoryItems, guardTransferRes] = await Promise.all([
-    fetchCachedJson<{
-      confirmed_block: number;
-      models: Array<{ model: string; rows: Array<{ key: string; value: Record<string, any> }> }>;
-    }>(`${HERALD_BASE}/games/${gid}/snapshot?models=${modelsParam}`, forceRefresh),
-    fetchMultiPageHistory(gid, forceRefresh),
+  const [
+    snapshotResults,
+    historyPageRes,
+    guardTransferRes,
+    relicCollectedRes,
+    memberByRealmHex,
+  ] = await Promise.all([
+    Promise.all(
+      SNAPSHOT_BATCHES.map((batch) =>
+        fetchSnapshotModels<Record<string, any>>(gid, batch, forceRefresh)
+      )
+    ),
+    fetchCachedJson<{ items?: RawHistoryItem[] }>(
+      `${HERALD_BASE}/games/${gid}/history?limit=500`,
+      forceRefresh
+    ).catch(() => ({ items: [] as RawHistoryItem[] })),
     fetchCachedJson<{ items?: RawHistoryItem[] }>(
       `${HERALD_BASE}/games/${gid}/history?story=TroopsTransferred&limit=500`,
       forceRefresh
     ).catch(() => ({ items: [] as RawHistoryItem[] })),
+    fetchCachedJson<{ items?: RawHistoryItem[] }>(
+      `${HERALD_BASE}/games/${gid}/history?story=RelicCollected&limit=200`,
+      forceRefresh
+    ).catch(() => ({ items: [] as RawHistoryItem[] })),
+    fetchAllAspectMembers(gid, forceRefresh),
   ]);
 
-  const memberByRealmHex = new Map<
-    string,
-    { glory: number; rank: number; owner: string; realmId: number }
-  >();
+  const rawHistoryItems = historyPageRes.items ?? [];
 
-  for (const aspectId of [1, 2, 3, 4] as AspectId[]) {
-    for (let offset = 0; ; offset += 100) {
-      const page = await fetchCachedJson<{
-        total: number;
-        limit: number;
-        members: Array<{
-          rank: number;
-          entity_id: string;
-          realm_id: number;
-          owner: string;
-          glory: string;
-        }>;
-      }>(
-        `${HERALD_BASE}/games/${gid}/aspects/${aspectId}/members?limit=100&offset=${offset}`,
-        forceRefresh
-      );
-
-      for (const m of page.members) {
-        const hexId = normalizeHexId(m.entity_id);
-        memberByRealmHex.set(hexId, {
-          glory: parseScaled1e9(m.glory),
-          rank: m.rank,
-          owner: m.owner.toLowerCase(),
-          realmId: m.realm_id,
-        });
-      }
-
-      if (offset + page.limit >= page.total) break;
+  const modelMap = new Map<string, Array<{ key?: string; value: Record<string, any> }>>();
+  for (const snap of snapshotResults) {
+    for (const entry of snap.models ?? []) {
+      modelMap.set(entry.model, entry.rows ?? []);
     }
-  }
-
-  const modelMap = new Map<string, Array<{ key: string; value: Record<string, any> }>>();
-  for (const entry of snapshotRes.models) {
-    modelMap.set(entry.model, entry.rows ?? []);
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
 
-  // Layer 1 & 3 of Last Active: Recent History + RealmCreatedStory timestamps
+  // Last Active timestamps & active roaming Antidote relics from recent + targeted history
   const lastActiveByWallet = new Map<string, number>();
   const lastActiveByRealmHex = new Map<string, number>();
-
-  // Track active Antidote relics collected by roaming explorers from StoryEvent:RelicCollected
   const antidoteByExplorer = new Map<string, { rank: number; expiresAt: number }>();
 
-  for (const item of rawHistoryItems) {
+  for (const item of [
+    ...rawHistoryItems,
+    ...(guardTransferRes.items ?? []),
+    ...(relicCollectedRes.items ?? []),
+  ]) {
     const v = item.value ?? {};
     const wallet = (v.owner ?? '').toLowerCase();
     const ts = Number(parseBigIntSafe(v.timestamp));
@@ -220,17 +223,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
           }
         }
       }
-    }
-  }
-
-  // Layer 2 of Last Active: ArmySlot.stamina.settled_at per Realm structure_id
-  for (const row of modelMap.get('ArmySlot') ?? []) {
-    const v = row.value ?? {};
-    const structHex = normalizeHexId(v.structure_id);
-    const settledAt = Number(parseBigIntSafe(v.stamina?.settled_at));
-    if (structHex !== '0x0' && settledAt > 0) {
-      const prev = lastActiveByRealmHex.get(structHex) ?? 0;
-      if (settledAt > prev) lastActiveByRealmHex.set(structHex, settledAt);
     }
   }
 
@@ -376,20 +368,6 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     }
   }
 
-  // Track explorers acting on sub-surface Ethereal layers (coord.alt === true)
-  const etherealExplorerIds = new Set<string>();
-  for (const item of rawHistoryItems) {
-    const v = item.value ?? {};
-    if (item.model === 'BattleEvent' && v.coord?.alt === true && v.attacker_id) {
-      etherealExplorerIds.add(normalizeHexId(v.attacker_id));
-    } else if (item.model === 'StoryEvent' && v.story) {
-      const expReward = v.story.ExplorationReward;
-      if (expReward?.coord?.alt === true && expReward.explorer_id) {
-        etherealExplorerIds.add(normalizeHexId(expReward.explorer_id));
-      }
-    }
-  }
-
   const armies: NormalizedArmy[] = [];
   const armyLookup = new Map<string, { tier: string; category: string }>();
   const deepRealmIds = new Set<string>();
@@ -476,7 +454,7 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
       tier,
       troops: effectiveTroops,
       inDeep,
-      inEthereal: !inDeep && etherealExplorerIds.has(explorerHex),
+      inEthereal: false,
       guardingSiteNumber: null,
       guardSlot: null,
       battleCooldownEnd: Number(parseBigIntSafe(v.troops?.battle_cooldown_end)),
@@ -831,8 +809,13 @@ async function fetchLiveFrontierData(forceRefresh = false): Promise<FrontierDash
     .map((item) => parseHistoryItem(item, { realmLookup, deepSiteLookup, armyLookup }))
     .filter((ev): ev is NormalizedHistoryEvent => ev !== null);
 
+  const confirmedBlock = Math.max(
+    dir.confirmed_block || 0,
+    ...snapshotResults.map((s) => s.confirmed_block || 0)
+  );
+
   return {
-    confirmedBlock: snapshotRes.confirmed_block || dir.confirmed_block,
+    confirmedBlock,
     game,
     realms,
     armies,

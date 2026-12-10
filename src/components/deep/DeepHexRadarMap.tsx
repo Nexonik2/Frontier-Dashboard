@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Shield, Swords, Zap } from 'lucide-react';
+import { Clock, Shield, Swords, Zap } from 'lucide-react';
 import type {
   AspectId,
   NormalizedDeepSite,
@@ -7,7 +7,12 @@ import type {
 } from '../../types/frontier';
 import {
   ASPECT_META,
+  calcDeepSurvival,
+  formatDeepDrainRate,
+  formatDeepSurvivalDuration,
+  formatDeepSurvivalTooltip,
   formatNumber,
+  getDeepSurvivalColorClass,
   normalizeTroopCategory,
 } from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
@@ -779,104 +784,146 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
             )}
 
             {/* Aspect Guard Squads (Total Garrison shown only when 2+ squads defend) */}
-            {activeSite.guards.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
-                  <span className="font-semibold text-slate-300 inline-flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-slate-400" />
-                    Active Guard Squads ({activeSite.guardSlotsUsed}/
-                    {getSiteMaxSlots(activeSite)})
-                  </span>
-                  {activeSite.guards.length > 1 && (
-                    <strong className="font-mono text-sm sm:text-base text-amber-300">
-                      Total Garrison: {formatNumber(activeSite.guardTroops)} troops
-                    </strong>
+            {activeSite.guards.length > 0 && (() => {
+              const guardSurvivals = activeSite.guards.map((squad) =>
+                calcDeepSurvival(squad)
+              );
+              const longestSurvival = guardSurvivals.reduce(
+                (best, cur) => (cur.totalSeconds > best.totalSeconds ? cur : best),
+                guardSurvivals[0]
+              );
+
+              return (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
+                    <span className="font-semibold text-slate-300 inline-flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-slate-400" />
+                      Active Guard Squads ({activeSite.guardSlotsUsed}/
+                      {getSiteMaxSlots(activeSite)})
+                    </span>
+                    {activeSite.guards.length > 1 && (
+                      <>
+                        <strong className="font-mono text-sm sm:text-base text-amber-300">
+                          Total Garrison: {formatNumber(activeSite.guardTroops)} troops
+                        </strong>
+                        <span
+                          title="Estimated time until the last guard squad falls to Deep poison attrition"
+                          className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-0.5 rounded-full bg-slate-950/85 border border-slate-800 text-slate-200 cursor-help"
+                        >
+                          <Clock className="h-3 w-3 text-slate-400 shrink-0" />
+                          <span>
+                            Holds ~{formatDeepSurvivalDuration(longestSurvival.totalSeconds)}
+                          </span>
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap justify-center gap-2.5">
+                    {activeSite.guards.map((squad, idx) => {
+                      const parentRealm =
+                        squad.realmEntityId !== '0x0'
+                          ? realmByEntityId.get(squad.realmEntityId)
+                          : undefined;
+                      const guardTitle = parentRealm
+                        ? formatPlayerIdentity(parentRealm, profiles).primaryName
+                        : `Guard · Slot #${squad.slot}`;
+                      const unitLabel = normalizeTroopCategory(squad.category);
+                      const boosts = formatArmyBoostBadges(squad);
+                      const survival = guardSurvivals[idx];
+                      const isInteractive = Boolean(parentRealm);
+
+                      return (
+                        <div
+                          key={squad.explorerId}
+                          role={isInteractive ? 'button' : undefined}
+                          tabIndex={isInteractive ? 0 : undefined}
+                          onClick={
+                            isInteractive
+                              ? () => parentRealm && onSelectPlayer(parentRealm)
+                              : undefined
+                          }
+                          onKeyDown={
+                            isInteractive
+                              ? (e) => {
+                                if (
+                                  parentRealm &&
+                                  (e.key === 'Enter' || e.key === ' ')
+                                ) {
+                                  e.preventDefault();
+                                  onSelectPlayer(parentRealm);
+                                }
+                              }
+                              : undefined
+                          }
+                          className={`w-full sm:w-[300px] text-left rounded-xl bg-slate-950/85 border border-slate-800 px-3.5 py-2.5 text-sm space-y-2 transition ${isInteractive
+                              ? 'hover:border-slate-700 cursor-pointer'
+                              : ''
+                            }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-semibold text-slate-100 truncate">
+                                {guardTitle}
+                              </span>
+                              <span className="text-xs sm:text-sm text-slate-400 shrink-0">
+                                · {unitLabel}
+                                {squad.tier ? ` (${squad.tier})` : ''}
+                              </span>
+                            </div>
+
+                            <span className="font-mono font-bold text-base text-amber-300 shrink-0">
+                              {formatNumber(squad.troops)}
+                            </span>
+                          </div>
+
+                          <div
+                            title={formatDeepSurvivalTooltip(survival)}
+                            className="border-t border-slate-800/70 pt-1.5 flex items-center justify-between gap-2 text-[11px] cursor-help"
+                          >
+                            <span className="inline-flex items-center gap-1.5 text-slate-400">
+                              <Clock className="h-3 w-3 text-slate-500 shrink-0" />
+                              <span>
+                                Survives{' '}
+                                <strong
+                                  className={`font-mono ${getDeepSurvivalColorClass(survival)}`}
+                                >
+                                  ~{formatDeepSurvivalDuration(survival.totalSeconds)}
+                                </strong>
+                              </span>
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400">
+                              -{formatDeepDrainRate(survival)}
+                            </span>
+                          </div>
+
+                          {(squad.oaths.length > 0 || boosts.length > 0) && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {squad.oaths.map((oath) => (
+                                <OathPill key={oath.bit} oath={oath} size="sm" />
+                              ))}
+                              {boosts.map((b) => (
+                                <BoostPill key={b} label={b} size="sm" />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {activeSite.guardSlotsUsed < getSiteMaxSlots(activeSite) && (
+                    <p className="text-xs text-slate-500 text-center">
+                      {getSiteMaxSlots(activeSite) - activeSite.guardSlotsUsed} open{' '}
+                      {getSiteMaxSlots(activeSite) - activeSite.guardSlotsUsed === 1
+                        ? 'slot'
+                        : 'slots'}{' '}
+                      available on this site.
+                    </p>
                   )}
                 </div>
-
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {activeSite.guards.map((squad) => {
-                    const parentRealm =
-                      squad.realmEntityId !== '0x0'
-                        ? realmByEntityId.get(squad.realmEntityId)
-                        : undefined;
-                    const guardTitle = parentRealm
-                      ? formatPlayerIdentity(parentRealm, profiles).primaryName
-                      : `Guard · Slot #${squad.slot}`;
-                    const unitLabel = normalizeTroopCategory(squad.category);
-                    const boosts = formatArmyBoostBadges(squad);
-                    const isInteractive = Boolean(parentRealm);
-
-                    return (
-                      <div
-                        key={squad.explorerId}
-                        role={isInteractive ? 'button' : undefined}
-                        tabIndex={isInteractive ? 0 : undefined}
-                        onClick={
-                          isInteractive
-                            ? () => parentRealm && onSelectPlayer(parentRealm)
-                            : undefined
-                        }
-                        onKeyDown={
-                          isInteractive
-                            ? (e) => {
-                              if (
-                                parentRealm &&
-                                (e.key === 'Enter' || e.key === ' ')
-                              ) {
-                                e.preventDefault();
-                                onSelectPlayer(parentRealm);
-                              }
-                            }
-                            : undefined
-                        }
-                        className={`w-full sm:w-[300px] text-left rounded-xl bg-slate-950/85 border border-slate-800 px-3.5 py-2.5 text-sm space-y-2 transition ${isInteractive
-                            ? 'hover:border-slate-700 cursor-pointer'
-                            : ''
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-semibold text-slate-100 truncate">
-                              {guardTitle}
-                            </span>
-                            <span className="text-xs sm:text-sm text-slate-400 shrink-0">
-                              · {unitLabel}
-                              {squad.tier ? ` (${squad.tier})` : ''}
-                            </span>
-                          </div>
-
-                          <span className="font-mono font-bold text-base text-amber-300 shrink-0">
-                            {formatNumber(squad.troops)}
-                          </span>
-                        </div>
-
-                        {(squad.oaths.length > 0 || boosts.length > 0) && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {squad.oaths.map((oath) => (
-                              <OathPill key={oath.bit} oath={oath} size="sm" />
-                            ))}
-                            {boosts.map((b) => (
-                              <BoostPill key={b} label={b} size="sm" />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {activeSite.guardSlotsUsed < getSiteMaxSlots(activeSite) && (
-                  <p className="text-xs text-slate-500 text-center">
-                    {getSiteMaxSlots(activeSite) - activeSite.guardSlotsUsed} open{' '}
-                    {getSiteMaxSlots(activeSite) - activeSite.guardSlotsUsed === 1
-                      ? 'slot'
-                      : 'slots'}{' '}
-                    available on this site.
-                  </p>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </div>
         ) : (
           <div className="text-sm text-slate-500 py-6 text-center">

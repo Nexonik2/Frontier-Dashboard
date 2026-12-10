@@ -26,9 +26,14 @@ import {
 } from './common/OathBadges';
 import {
   ASPECT_META,
+  calcDeepSurvival,
+  formatDeepDrainRate,
+  formatDeepSurvivalDuration,
+  formatDeepSurvivalTooltip,
   formatFullTimestamp,
   formatNumber,
   formatRelativeTime,
+  getDeepSurvivalColorClass,
   normalizeTroopCategory,
 } from '../utils/parsers';
 
@@ -814,6 +819,7 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
                 const deepBadge = getDeepAssignmentBadge(army, lookups.deepSiteByNumber);
                 const boosts = formatArmyBoostBadges(army);
                 const hasTags = army.oaths.length > 0 || boosts.length > 0;
+                const survival = army.inDeep ? calcDeepSurvival(army) : null;
                 return (
                   <div
                     key={army.explorerId}
@@ -848,6 +854,25 @@ export const PlayerInspectDrawer: React.FC<PlayerInspectDrawerProps> = ({
                         {boosts.map((b) => (
                           <BoostPill key={b} label={b} />
                         ))}
+                      </div>
+                    )}
+
+                    {survival && (
+                      <div
+                        title={formatDeepSurvivalTooltip(survival)}
+                        className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-800/60 cursor-help"
+                      >
+                        <span>
+                          Deep survival:{' '}
+                          <strong
+                            className={`font-mono ${getDeepSurvivalColorClass(survival)}`}
+                          >
+                            ~{formatDeepSurvivalDuration(survival.totalSeconds)}
+                          </strong>
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500">
+                          -{formatDeepDrainRate(survival)}
+                        </span>
                       </div>
                     )}
                   </div>

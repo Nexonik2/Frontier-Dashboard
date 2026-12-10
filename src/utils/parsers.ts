@@ -49,9 +49,184 @@ export const SCALE_1E9 = 1_000_000_000n;
 
 // Release 38 (Season 1) canonical constants
 export const VITRIOL_OATH_BIT = 13; // 0x2000 — saves 50 troops/tick in The Deep (200 -> 150/tick)
+export const DEEP_TICK_SECONDS = 120; // Onchain DeepTick.paid_tick = floor(unix_timestamp / 120)
 export const DEEP_BASE_BLEED_PER_TICK = 200;
 export const VITRIOL_BLEED_SAVED_PER_TICK = 50;
 export const ANTIDOTE_BLEED_SAVED_PER_TIER = 10;
+
+export interface DeepSurvivalInput {
+  troops: number;
+  oathsMask: number;
+  antidoteTier?: number;
+  antidoteExpiresAt?: number;
+}
+
+export interface DeepSurvivalEstimate {
+  totalTicks: number;
+  totalSeconds: number;
+  hasVitriol: boolean;
+  antidoteActive: boolean;
+  antidoteTier: number;
+  antidoteRemainingSeconds: number;
+  protectedTicks: number;
+  postAntidoteTicks: number;
+  currentDrainPerTick: number;
+  postAntidoteDrainPerTick: number;
+  rateChanges: boolean;
+}
+
+/**
+ * Estimates how long an army/guard squad will survive Deep poison attrition
+ * across two phases: while an active Antidote relic lasts (reducing bleed by 10 * tier)
+ * and after it expires (reverting to 150/tick with Vitriol Oath or 200/tick base).
+ */
+export function calcDeepSurvival(
+  input: DeepSurvivalInput,
+  nowSec = Math.floor(Date.now() / 1000)
+): DeepSurvivalEstimate {
+  const hasVitriol = (input.oathsMask & (1 << VITRIOL_OATH_BIT)) !== 0;
+  const postAntidoteDrainPerTick = Math.max(
+    0,
+    DEEP_BASE_BLEED_PER_TICK - (hasVitriol ? VITRIOL_BLEED_SAVED_PER_TICK : 0)
+  );
+  const rawTier = Math.max(0, Math.floor(input.antidoteTier ?? 0));
+  const expiresAt = input.antidoteExpiresAt ?? 0;
+  const nextTickSec = (Math.floor(nowSec / DEEP_TICK_SECONDS) + 1) * DEEP_TICK_SECONDS;
+
+  let antidoteRemainingSeconds = 0;
+  let availableProtectedTicks = 0;
+  if (rawTier > 0 && expiresAt > nowSec) {
+    antidoteRemainingSeconds = expiresAt - nowSec;
+    availableProtectedTicks =
+      expiresAt > nextTickSec
+        ? Math.floor((expiresAt - 1 - nextTickSec) / DEEP_TICK_SECONDS) + 1
+        : 0;
+  } else if (rawTier > 0 && expiresAt === 0) {
+    availableProtectedTicks = Infinity;
+  }
+
+  const reducedDrain = Math.max(
+    0,
+    postAntidoteDrainPerTick - rawTier * ANTIDOTE_BLEED_SAVED_PER_TIER
+  );
+  const antidoteActive = availableProtectedTicks > 0;
+  const currentDrainPerTick = antidoteActive ? reducedDrain : postAntidoteDrainPerTick;
+
+  if (input.troops <= 0) {
+    return {
+      totalTicks: 0,
+      totalSeconds: 0,
+      hasVitriol,
+      antidoteActive,
+      antidoteTier: rawTier,
+      antidoteRemainingSeconds,
+      protectedTicks: 0,
+      postAntidoteTicks: 0,
+      currentDrainPerTick,
+      postAntidoteDrainPerTick,
+      rateChanges: false,
+    };
+  }
+
+  let protectedTicks = 0;
+  let postAntidoteTicks: number;
+  let totalTicks: number;
+  let rateChanges = false;
+
+  if (antidoteActive) {
+    if (reducedDrain === 0) {
+      if (availableProtectedTicks === Infinity) {
+        protectedTicks = Infinity;
+        postAntidoteTicks = 0;
+        totalTicks = Infinity;
+      } else {
+        protectedTicks = availableProtectedTicks;
+        postAntidoteTicks =
+          postAntidoteDrainPerTick > 0
+            ? Math.ceil(input.troops / postAntidoteDrainPerTick)
+            : Infinity;
+        totalTicks = protectedTicks + postAntidoteTicks;
+        rateChanges = postAntidoteDrainPerTick > 0;
+      }
+    } else {
+      const ticksAtReduced = Math.ceil(input.troops / reducedDrain);
+      if (ticksAtReduced <= availableProtectedTicks) {
+        protectedTicks = ticksAtReduced;
+        postAntidoteTicks = 0;
+        totalTicks = ticksAtReduced;
+      } else {
+        protectedTicks = availableProtectedTicks;
+        const remainingTroops = input.troops - protectedTicks * reducedDrain;
+        postAntidoteTicks =
+          postAntidoteDrainPerTick > 0
+            ? Math.ceil(remainingTroops / postAntidoteDrainPerTick)
+            : Infinity;
+        totalTicks = protectedTicks + postAntidoteTicks;
+        rateChanges = reducedDrain < postAntidoteDrainPerTick;
+      }
+    }
+  } else {
+    postAntidoteTicks =
+      postAntidoteDrainPerTick > 0
+        ? Math.ceil(input.troops / postAntidoteDrainPerTick)
+        : Infinity;
+    totalTicks = postAntidoteTicks;
+  }
+
+  const totalSeconds = Number.isFinite(totalTicks)
+    ? totalTicks * DEEP_TICK_SECONDS
+    : Infinity;
+
+  return {
+    totalTicks,
+    totalSeconds,
+    hasVitriol,
+    antidoteActive,
+    antidoteTier: rawTier,
+    antidoteRemainingSeconds,
+    protectedTicks,
+    postAntidoteTicks,
+    currentDrainPerTick,
+    postAntidoteDrainPerTick,
+    rateChanges,
+  };
+}
+
+export function formatDeepSurvivalDuration(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds)) return '∞';
+  const totalMins = Math.max(0, Math.round(totalSeconds / 60));
+  if (totalMins < 60) return `${totalMins}m`;
+  if (totalMins < 1440) {
+    const hrs = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+  }
+  const days = Math.floor(totalMins / 1440);
+  const hrs = Math.floor((totalMins % 1440) / 60);
+  return hrs > 0 ? `${days}d ${hrs}h` : `${days}d`;
+}
+
+export function formatDeepDrainRate(est: DeepSurvivalEstimate): string {
+  return est.rateChanges
+    ? `${est.currentDrainPerTick}→${est.postAntidoteDrainPerTick}/tick`
+    : `${est.currentDrainPerTick}/tick`;
+}
+
+export function formatDeepSurvivalTooltip(est: DeepSurvivalEstimate): string {
+  if (est.rateChanges) {
+    return `Survives ~${formatDeepSurvivalDuration(est.totalSeconds)} (${est.totalTicks} ticks): -${est.currentDrainPerTick}/tick for ${est.protectedTicks} ticks (~${formatDeepSurvivalDuration(est.protectedTicks * DEEP_TICK_SECONDS)}) while Antidote T${est.antidoteTier} is active, then -${est.postAntidoteDrainPerTick}/tick for ${est.postAntidoteTicks} ticks (${est.hasVitriol ? 'Vitriol Oath' : 'base Deep poison'})`;
+  }
+  if (est.antidoteActive && est.protectedTicks > 0) {
+    return `Survives ~${formatDeepSurvivalDuration(est.totalSeconds)} (${est.totalTicks} ticks) at -${est.currentDrainPerTick}/tick (Antidote T${est.antidoteTier}${est.hasVitriol ? ' + Vitriol Oath' : ''} outlasts remaining troops)`;
+  }
+  return `Survives ~${formatDeepSurvivalDuration(est.totalSeconds)} (${est.totalTicks} ticks) at -${est.postAntidoteDrainPerTick}/tick (${est.hasVitriol ? 'Vitriol Oath: -50/tick' : 'base Deep poison'})`;
+}
+
+export function getDeepSurvivalColorClass(est: DeepSurvivalEstimate): string {
+  if (est.totalSeconds < 30 * 60) return 'text-[#e87a7a]';
+  if (est.totalSeconds < 120 * 60) return 'text-[#F3D08A]';
+  return 'text-slate-200';
+}
 export const BANE_BAR_THRESHOLD = 1000;
 export const BASE_MAX_STAMINA = 180;
 export const LOGISTICS_STAMINA_PER_RANK = 30;

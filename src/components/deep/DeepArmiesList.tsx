@@ -7,7 +7,12 @@ import type {
 } from '../../types/frontier';
 import {
   ASPECT_META,
+  calcDeepSurvival,
+  formatDeepDrainRate,
+  formatDeepSurvivalDuration,
+  formatDeepSurvivalTooltip,
   formatNumber,
+  getDeepSurvivalColorClass,
   normalizeTroopCategory,
 } from '../../utils/parsers';
 import { formatPlayerIdentity, type PlayerProfileMap } from '../../utils/identity';
@@ -107,6 +112,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                 <th className="py-2.5 px-3 sm:px-4 font-semibold">Aspect</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold">Unit Type</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Troops</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Survival</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold">Oaths &amp; Boosts</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Deep Assignment</th>
               </tr>
@@ -130,6 +136,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                   : null;
                 const hasOaths = army.oaths.length > 0;
                 const hasBoosts = boosts.length > 0;
+                const survival = calcDeepSurvival(army);
 
                 return (
                   <tr
@@ -166,6 +173,20 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
 
                     <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-bold text-amber-300 whitespace-nowrap">
                       {formatNumber(army.troops)}
+                    </td>
+
+                    <td
+                      title={formatDeepSurvivalTooltip(survival)}
+                      className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap cursor-help"
+                    >
+                      <div
+                        className={`font-mono font-semibold ${getDeepSurvivalColorClass(survival)}`}
+                      >
+                        ~{formatDeepSurvivalDuration(survival.totalSeconds)}
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-500">
+                        -{formatDeepDrainRate(survival)}
+                      </div>
                     </td>
 
                     <td className="py-2.5 px-3 sm:px-4 min-w-[200px]">

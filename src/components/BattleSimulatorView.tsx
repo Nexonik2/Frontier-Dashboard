@@ -1109,6 +1109,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
             <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-950 p-1 border border-slate-800">
               <button
                 type="button"
+                title="PvE Beasts (Surface camps/rifts & Deep sites)"
                 onClick={() =>
                   updateActiveEncounter({ defMode: 'beast', customLabel: undefined })
                 }
@@ -1117,10 +1118,11 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
                   }`}
               >
-                Beast Site
+                Beasts
               </button>
               <button
                 type="button"
+                title="Player armies guarding Deep structures (Knights get -10% guard DMG)"
                 onClick={() =>
                   updateActiveEncounter({
                     defMode: 'structure',
@@ -1133,7 +1135,7 @@ export const BattleSimulatorView: React.FC<BattleSimulatorViewProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
                   }`}
               >
-                Deep Structure
+                Player Units
               </button>
             </div>
           </div>
