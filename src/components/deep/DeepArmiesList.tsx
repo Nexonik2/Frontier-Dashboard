@@ -107,8 +107,7 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                 <th className="py-2.5 px-3 sm:px-4 font-semibold">Aspect</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold">Unit Type</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Troops</th>
-                <th className="py-2.5 px-3 sm:px-4 font-semibold">Oaths</th>
-                <th className="py-2.5 px-3 sm:px-4 font-semibold">Active Boosts</th>
+                <th className="py-2.5 px-3 sm:px-4 font-semibold">Oaths &amp; Boosts</th>
                 <th className="py-2.5 px-3 sm:px-4 font-semibold text-right">Deep Assignment</th>
               </tr>
             </thead>
@@ -129,6 +128,8 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                 const siteBadge = guardedSite
                   ? getSiteAssignmentVisual(guardedSite)
                   : null;
+                const hasOaths = army.oaths.length > 0;
+                const hasBoosts = boosts.length > 0;
 
                 return (
                   <tr
@@ -140,7 +141,10 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                         : 'transition'
                     }
                   >
-                    <td className="py-2.5 px-3 sm:px-4 font-semibold text-slate-100 whitespace-nowrap">
+                    <td
+                      title={playerName}
+                      className="py-2.5 px-3 sm:px-4 font-semibold text-slate-100 whitespace-nowrap max-w-[160px] truncate"
+                    >
                       {playerName}
                     </td>
 
@@ -164,27 +168,26 @@ export const DeepArmiesList: React.FC<DeepArmiesListProps> = ({
                       {formatNumber(army.troops)}
                     </td>
 
-                    <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
-                      {army.oaths.length > 0 ? (
-                        <div className="inline-flex items-center gap-1">
-                          {army.oaths.map((oath) => (
-                            <OathPill key={oath.bit} oath={oath} />
-                          ))}
+                    <td className="py-2.5 px-3 sm:px-4 min-w-[200px]">
+                      {hasOaths || hasBoosts ? (
+                        <div className="flex flex-col gap-1">
+                          {hasOaths && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {army.oaths.map((oath) => (
+                                <OathPill key={oath.bit} oath={oath} />
+                              ))}
+                            </div>
+                          )}
+                          {hasBoosts && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {boosts.map((b) => (
+                                <BoostPill key={b} label={b} />
+                              ))}
+                            </div>
+                          )}
                         </div>
                       ) : (
-                        <span className="text-slate-500">None</span>
-                      )}
-                    </td>
-
-                    <td className="py-2.5 px-3 sm:px-4 whitespace-nowrap">
-                      {boosts.length > 0 ? (
-                        <div className="inline-flex items-center gap-1">
-                          {boosts.map((b) => (
-                            <BoostPill key={b} label={b} />
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-500">None</span>
+                        <span className="text-slate-600">—</span>
                       )}
                     </td>
 
