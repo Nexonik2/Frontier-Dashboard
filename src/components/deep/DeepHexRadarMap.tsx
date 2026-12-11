@@ -87,22 +87,46 @@ const SITE_LEGEND_ITEMS: Array<{ key: 'heart' | 0 | 2 | 1 | 3; label: string }> 
   { key: 3, label: 'Bane Altar' },
 ];
 
+interface MapLayout {
+  viewBox: string;
+  svgMaxWidth: number;
+  glowRadius: number;
+  spokeRadius: number;
+  outerPerimeterRadius: number;
+  gateX: number;
+  gateY: number;
+}
+
+const DEFAULT_MAP_LAYOUT: MapLayout = {
+  viewBox: '-305 -245 610 490',
+  svgMaxWidth: 680,
+  glowRadius: 214,
+  spokeRadius: 196,
+  outerPerimeterRadius: 206,
+  gateX: 214,
+  gateY: 190,
+};
+
 // Canonical clockwise diagonal gate corners matching DeepDay.points[aspectId - 1]
 // (0 = NW, 1 = NE, 2 = SE, 3 = SW)
 const CORNER_SLOTS: ReadonlyArray<{
   dir: 'NW' | 'NE' | 'SE' | 'SW';
-  x: number;
-  y: number;
+  sx: -1 | 1;
+  sy: -1 | 1;
 }> = [
-  { dir: 'NW', x: -214, y: -190 },
-  { dir: 'NE', x: 214, y: -190 },
-  { dir: 'SE', x: 214, y: 190 },
-  { dir: 'SW', x: -214, y: 190 },
+  { dir: 'NW', sx: -1, sy: -1 },
+  { dir: 'NE', sx: 1, sy: -1 },
+  { dir: 'SE', sx: 1, sy: 1 },
+  { dir: 'SW', sx: -1, sy: 1 },
 ];
 
 const DEFAULT_GATE_POINTS = [0, 1, 2, 3];
 
-function resolveDiagonalGates(gatePoints?: number[]): Array<{
+function resolveDiagonalGates(
+  gatePoints: number[] | undefined,
+  gateX: number,
+  gateY: number
+): Array<{
   aspectId: AspectId;
   dir: 'NW' | 'NE' | 'SE' | 'SW';
   x: number;
@@ -121,8 +145,8 @@ function resolveDiagonalGates(gatePoints?: number[]): Array<{
     return {
       aspectId,
       dir: slot.dir,
-      x: slot.x,
-      y: slot.y,
+      x: slot.sx * gateX,
+      y: slot.sy * gateY,
     };
   });
 }
@@ -191,10 +215,6 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
   profiles,
   onSelectPlayer,
 }) => {
-  const diagonalGates = useMemo(
-    () => resolveDiagonalGates(gatePoints),
-    [gatePoints]
-  );
   const defaultSiteNumber = useMemo(() => {
     const heart = deepSites.find((s) => s.isHeart) ?? deepSites.find((s) => s.ring === 1);
     return heart?.siteNumber ?? deepSites[0]?.siteNumber ?? null;
@@ -218,11 +238,12 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
     }
   }, [deepSites, selectedSiteNumber, defaultSiteNumber]);
 
-  const { positionedSites, ringGuides } = useMemo(() => {
+  const { positionedSites, ringGuides, mapLayout } = useMemo(() => {
     if (deepSites.length === 0) {
       return {
         positionedSites: [] as PositionedDeepSite[],
         ringGuides: [] as Array<{ ring: number; radius: number }>,
+        mapLayout: DEFAULT_MAP_LAYOUT,
       };
     }
 
@@ -243,8 +264,11 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
     const outerRings = Array.from(groupedByRing.keys()).sort((a, b) => a - b);
     const ringCount = outerRings.length;
 
-    const minRadius = ringCount <= 1 ? 128 : ringCount === 2 ? 92 : 76;
-    const maxRadius = ringCount <= 1 ? 128 : 166;
+    const HEART_RADIUS = 32;
+    const OUTER_NODE_RADIUS = 26;
+    const FIRST_RING_RADIUS = ringCount === 1 ? 116 : 98;
+    const RING_STEP = 78;
+    const MIN_CHORD_SPACING = 76;
 
     const nodes: PositionedDeepSite[] = [];
     const guides: Array<{ ring: number; radius: number }> = [];
@@ -254,42 +278,118 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
         site: heartSite,
         x: 0,
         y: 0,
-        radius: ringCount >= 3 ? 28 : 34,
+        radius: HEART_RADIUS,
       });
     }
 
+    let prevRadius = 0;
     outerRings.forEach((ringNum, ringIdx) => {
       const ringSites = [...(groupedByRing.get(ringNum) ?? [])].sort(
         (a, b) => a.siteNumber - b.siteNumber
       );
-      const radius =
-        ringCount <= 1
-          ? minRadius
-          : minRadius + (ringIdx / (ringCount - 1)) * (maxRadius - minRadius);
+      const count = ringSites.length;
+      const isHexRing = count >= 6 && count % 6 === 0;
+      const stepsPerSide = isHexRing ? count / 6 : 0;
+      const minRingRadius =
+        count > 1
+          ? isHexRing
+            ? stepsPerSide * MIN_CHORD_SPACING
+            : MIN_CHORD_SPACING / (2 * Math.sin(Math.PI / count))
+          : 0;
+      const targetRadius =
+        ringIdx === 0 ? FIRST_RING_RADIUS : prevRadius + RING_STEP;
+      const radius = Math.max(targetRadius, minRingRadius);
+      prevRadius = radius;
 
       guides.push({ ring: ringNum, radius });
 
-      const count = ringSites.length;
+      const perimeterSpacing = isHexRing
+        ? (6 * radius) / count
+        : (2 * Math.PI * radius) / count;
       const maxArcNodeRadius =
-        count > 1 ? Math.floor(((2 * Math.PI * radius) / count) * 0.4) : 30;
-      const baseNodeRadius = ringCount <= 2 ? 28 : ringCount === 3 ? 24 : 20;
-      const nodeRadius = Math.max(16, Math.min(baseNodeRadius, maxArcNodeRadius));
+        count > 1 ? Math.floor(perimeterSpacing * 0.4) : 30;
+      const nodeRadius = Math.max(
+        18,
+        Math.min(OUTER_NODE_RADIUS, maxArcNodeRadius)
+      );
 
       // In-game Deep rings are concentric flat-top hexagons starting at East (0°) clockwise
       // (0° E, 60° SE, 120° SW, 180° W, 240° NW, 300° NE) with no alternating rotation.
       ringSites.forEach((site, idx) => {
-        const angle = (idx / count) * Math.PI * 2;
+        let x: number;
+        let y: number;
+        if (isHexRing) {
+          const side = Math.floor(idx / stepsPerSide);
+          const t = (idx % stepsPerSide) / stepsPerSide;
+          const a0 = (side * Math.PI) / 3;
+          const a1 = (((side + 1) % 6) * Math.PI) / 3;
+          x = radius * ((1 - t) * Math.cos(a0) + t * Math.cos(a1));
+          y = radius * ((1 - t) * Math.sin(a0) + t * Math.sin(a1));
+        } else {
+          const angle = (idx / count) * Math.PI * 2;
+          x = radius * Math.cos(angle);
+          y = radius * Math.sin(angle);
+        }
         nodes.push({
           site,
-          x: radius * Math.cos(angle),
-          y: radius * Math.sin(angle),
+          x,
+          y,
           radius: nodeRadius,
         });
       });
     });
 
-    return { positionedSites: nodes, ringGuides: guides };
+    const maxRingRadius =
+      guides.length > 0 ? guides[guides.length - 1].radius : 76;
+    const spokeRadius = maxRingRadius + 32;
+    const outerPerimeterRadius = maxRingRadius + 42;
+    const glowRadius = maxRingRadius + 50;
+    const gateX = Math.round(maxRingRadius * 0.78 + 90);
+    const gateY = Math.round(maxRingRadius * 0.866 + 36);
+
+    let maxSiteExtentX = 0;
+    let maxSiteExtentY = 0;
+    for (const n of nodes) {
+      const extentX = Math.abs(n.x) + Math.max(n.radius + 6, 36);
+      const extentY = Math.abs(n.y) + n.radius + (n.site.isHeart ? 18 : 12);
+      if (extentX > maxSiteExtentX) maxSiteExtentX = extentX;
+      if (extentY > maxSiteExtentY) maxSiteExtentY = extentY;
+    }
+
+    const halfW = Math.ceil(
+      Math.max(gateX + 62 + 16, outerPerimeterRadius + 16, maxSiteExtentX + 12)
+    );
+    const halfH = Math.ceil(
+      Math.max(
+        gateY + 14 + 18,
+        outerPerimeterRadius * 0.866 + 16,
+        maxSiteExtentY + 16
+      )
+    );
+    const viewBoxWidth = halfW * 2;
+    const viewBoxHeight = halfH * 2;
+    const viewBox = `${-halfW} ${-halfH} ${viewBoxWidth} ${viewBoxHeight}`;
+    const svgMaxWidth = Math.round(viewBoxWidth * 1.12);
+
+    return {
+      positionedSites: nodes,
+      ringGuides: guides,
+      mapLayout: {
+        viewBox,
+        svgMaxWidth,
+        glowRadius,
+        spokeRadius,
+        outerPerimeterRadius,
+        gateX,
+        gateY,
+      },
+    };
   }, [deepSites]);
+
+  const diagonalGates = useMemo(
+    () => resolveDiagonalGates(gatePoints, mapLayout.gateX, mapLayout.gateY),
+    [gatePoints, mapLayout.gateX, mapLayout.gateY]
+  );
 
   const activeSite = useMemo(() => {
     if (selectedSiteNumber === null) return deepSites[0] ?? null;
@@ -332,8 +432,9 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
       <div className="p-3 sm:p-5 flex flex-col items-center gap-3.5 bg-slate-950/50 border-b border-slate-800">
         <div className="relative w-full flex items-center justify-center">
           <svg
-            viewBox="-305 -245 610 490"
-            className="w-full max-w-[680px] h-auto select-none"
+            viewBox={mapLayout.viewBox}
+            style={{ maxWidth: `${mapLayout.svgMaxWidth}px` }}
+            className="w-full h-auto select-none"
             role="img"
             aria-label="Deep Structures Map"
           >
@@ -346,7 +447,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
             </defs>
 
             {/* Subtle Radar Background Glow */}
-            <circle cx={0} cy={0} r={214} fill="url(#deepRadarGlow)" />
+            <circle cx={0} cy={0} r={mapLayout.glowRadius} fill="url(#deepRadarGlow)" />
 
             {/* Subtle Radial Spokes along the 6 Flat-Top Hex Vertices */}
             {[0, 60, 120, 180, 240, 300].map((deg) => {
@@ -356,8 +457,8 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
                   key={deg}
                   x1={0}
                   y1={0}
-                  x2={(196 * Math.cos(rad)).toFixed(2)}
-                  y2={(196 * Math.sin(rad)).toFixed(2)}
+                  x2={(mapLayout.spokeRadius * Math.cos(rad)).toFixed(2)}
+                  y2={(mapLayout.spokeRadius * Math.sin(rad)).toFixed(2)}
                   stroke="#2c3345"
                   strokeOpacity={0.5}
                   strokeWidth={1}
@@ -380,7 +481,7 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
 
             {/* Outer Subtle Perimeter Hex */}
             <polygon
-              points={getFlatTopHexPoints(0, 0, 206)}
+              points={getFlatTopHexPoints(0, 0, mapLayout.outerPerimeterRadius)}
               fill="none"
               stroke="#1e2330"
               strokeWidth={1}
