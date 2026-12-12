@@ -313,14 +313,15 @@ export const DeepHexRadarMap: React.FC<DeepHexRadarMapProps> = ({
         Math.min(OUTER_NODE_RADIUS, maxArcNodeRadius)
       );
 
-      // In-game Deep rings are concentric flat-top hexagons starting at East (0°) clockwise
-      // (0° E, 60° SE, 120° SW, 180° W, 240° NW, 300° NE) with no alternating rotation.
+      // In-game Deep rings spawn the 6 corner vertices first (idx 0..5: E, SE, SW, W, NW, NE)
+      // and append interior edge sites on expansion (idx 6..11: ESE, S, WSW, WNW, N, ENE on Ring 2).
       ringSites.forEach((site, idx) => {
         let x: number;
         let y: number;
         if (isHexRing) {
-          const side = Math.floor(idx / stepsPerSide);
-          const t = (idx % stepsPerSide) / stepsPerSide;
+          const side = idx % 6;
+          const step = Math.floor(idx / 6);
+          const t = step / stepsPerSide;
           const a0 = (side * Math.PI) / 3;
           const a1 = (((side + 1) % 6) * Math.PI) / 3;
           x = radius * ((1 - t) * Math.cos(a0) + t * Math.cos(a1));
