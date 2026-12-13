@@ -1,40 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { X } from 'lucide-react';
 import type { TabKey } from '../types/frontier';
 
 interface HeaderBarProps {
   activeTab: TabKey;
-  lastFetchedAt: number;
-  isLoading: boolean;
-  sseConnected: boolean;
+  lastFetchedAt?: number;
+  isLoading?: boolean;
+  sseConnected?: boolean;
   archiveMode?: boolean;
   onSelectTab: (tab: TabKey) => void;
 }
 
-function formatAgeLabel(lastFetchedAtMs: number, nowMs: number): string {
-  if (!lastFetchedAtMs) return 'Syncing…';
-  const diffSec = Math.max(0, Math.floor((nowMs - lastFetchedAtMs) / 1000));
-  if (diffSec < 5) return 'Just now';
-  if (diffSec < 60) return `${diffSec}s ago`;
-  const mins = Math.floor(diffSec / 60);
-  return `${mins}m ago`;
-}
-
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   activeTab,
-  lastFetchedAt,
-  isLoading,
-  sseConnected,
   archiveMode = false,
   onSelectTab,
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (archiveMode) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [archiveMode]);
 
   const navItems: Array<{ key: TabKey; label: string }> = archiveMode
     ? [
@@ -65,39 +46,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <h1 className="font-display text-sm sm:text-[15px] font-bold tracking-wide text-[#e8d5b0] truncate">
             Realms: Frontier
           </h1>
-        </div>
-
-        {/* Automatic Sync Status / Final Archive Pill */}
-        <div className="flex items-center gap-2 lg:order-3 shrink-0">
-          {archiveMode ? (
-            <div
-              className="px-2.5 py-1.5 rounded-lg bg-[#c9a86a]/10 border border-[#c9a86a]/35 inline-flex items-center gap-2 text-[10px] sm:text-[11px] text-[#F3D08A]"
-              title="Season 1 has concluded — viewing the static final Recap archive"
-            >
-              <span className="h-2 w-2 rounded-full bg-[#F5C43D] shrink-0" />
-              <span className="font-mono font-semibold">Season 1 · Final Archive</span>
-            </div>
-          ) : (
-            <div
-              className="px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-white/[0.08] inline-flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-slate-400"
-              title="Automatically updates when new blocks are indexed on the shard"
-            >
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${isLoading
-                  ? 'bg-amber-400 animate-ping'
-                  : sseConnected
-                    ? 'bg-emerald-400 animate-pulse'
-                    : 'bg-slate-500'
-                  }`}
-              />
-              <span>
-                Updated{' '}
-                <strong className="font-mono text-slate-200">
-                  {isLoading ? 'now' : formatAgeLabel(lastFetchedAt, nowMs)}
-                </strong>
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Primary View Tabs (Clean text underline-active nav) */}

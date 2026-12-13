@@ -461,16 +461,6 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
           <h2 className="font-display text-base sm:text-lg font-bold tracking-wide text-slate-100 truncate">
             Season {recap.game.seasonNumber} Recap
           </h2>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-mono border ${recap.game.isFinished
-              ? 'bg-[#F5C43D]/12 border-[#F5C43D]/40 text-[#F5C43D]'
-              : 'bg-sky-500/12 border-sky-500/35 text-sky-300'
-              }`}
-          >
-            {recap.game.isFinished
-              ? 'Final Archive'
-              : `Live Snapshot · Day ${recap.game.dayIndex + 1}`}
-          </span>
           <InfoPopover
             title="Historical Archive Index"
             align="left"
