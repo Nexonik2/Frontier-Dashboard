@@ -27,7 +27,18 @@ export type GameIconName =
   | 'oath-giants'
   | 'oath-twins'
   | 'oath-protection'
-  | 'oath-vitriol';
+  | 'oath-vitriol'
+  | 'oath-anger'
+  | 'oath-brilliance'
+  | 'oath-detection'
+  | 'oath-enlightenment'
+  | 'oath-fox'
+  | 'oath-fury'
+  | 'oath-perfection'
+  | 'oath-rage'
+  | 'oath-reflection'
+  | 'oath-skill'
+  | 'oath-titans';
 
 export const GAME_ICON_SRC: Record<GameIconName, string> = {
   'blood-moon': '/icons/bane-blood-moon.webp',
@@ -57,6 +68,17 @@ export const GAME_ICON_SRC: Record<GameIconName, string> = {
   'oath-twins': '/icons/order-twins.webp',
   'oath-protection': '/icons/order-protection.webp',
   'oath-vitriol': '/icons/order-vitriol.webp',
+  'oath-anger': '/icons/order-anger.webp',
+  'oath-brilliance': '/icons/order-brilliance.webp',
+  'oath-detection': '/icons/order-detection.webp',
+  'oath-enlightenment': '/icons/order-enlightenment.webp',
+  'oath-fox': '/icons/order-fox.webp',
+  'oath-fury': '/icons/order-fury.webp',
+  'oath-perfection': '/icons/order-perfection.webp',
+  'oath-rage': '/icons/order-rage.webp',
+  'oath-reflection': '/icons/order-reflection.webp',
+  'oath-skill': '/icons/order-skill.webp',
+  'oath-titans': '/icons/order-titans.webp',
 };
 
 const SIZE_CLASS: Record<'xs' | 'sm' | 'md' | 'lg', string> = {

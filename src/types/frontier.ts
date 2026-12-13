@@ -1,6 +1,11 @@
 export type AspectId = 1 | 2 | 3 | 4;
 
-export type TabKey = 'season-overview' | 'aspect-overview' | 'deep-radar' | 'battle-simulator';
+export type TabKey =
+  | 'season-overview'
+  | 'aspect-overview'
+  | 'deep-radar'
+  | 'battle-simulator'
+  | 'season-recap';
 
 export interface AspectMeta {
   id: AspectId;

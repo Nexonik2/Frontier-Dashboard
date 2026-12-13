@@ -16,6 +16,51 @@ interface StoredProfileCache {
 }
 
 const inFlightRequests = new Map<string, Promise<void>>();
+let staticProfilesPromise: Promise<PlayerProfileMap> | null = null;
+
+/**
+ * Loads pre-compiled Season 1 player nicknames & portraits from
+ * `/data/season1-profiles.json` (fetched once per session) so known players
+ * resolve immediately instead of waiting on `/api/profiles`.
+ */
+export function loadStaticSeasonProfiles(): Promise<PlayerProfileMap> {
+  if (staticProfilesPromise) return staticProfilesPromise;
+
+  staticProfilesPromise = (async () => {
+    try {
+      const res = await fetch('/data/season1-profiles.json?v=s1-final', {
+        cache: 'no-cache',
+      });
+      if (!res.ok) return {};
+      const data = (await res.json()) as {
+        profiles?: Record<
+          string,
+          { name?: string; hasName?: boolean; portrait?: string }
+        >;
+      };
+      const out: PlayerProfileMap = {};
+      if (data?.profiles) {
+        for (const [rawAddr, prof] of Object.entries(data.profiles)) {
+          if (
+            prof?.hasName !== false &&
+            prof?.name &&
+            !prof.name.startsWith('Realm #')
+          ) {
+            out[canonicalAddress(rawAddr)] = {
+              name: prof.name,
+              portrait: prof.portrait ?? '01',
+            };
+          }
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  })();
+
+  return staticProfilesPromise;
+}
 
 export function canonicalAddress(addr: string): string {
   if (!addr || !addr.startsWith('0x')) return (addr || '').toLowerCase();
@@ -49,23 +94,29 @@ function saveCachedProfiles(profiles: PlayerProfileMap): void {
 
 /**
  * Batch-fetches player names via the proxied /api/profiles route
- * in sequential chunks of 40 canonical addresses.
+ * in sequential chunks of 40 canonical addresses, preloaded from
+ * `/data/season1-profiles.json` when available.
  */
 export async function fetchPlayerProfiles(wallets: string[]): Promise<PlayerProfileMap> {
-  const cached = loadCachedProfiles();
+  const [staticProfs, cached] = await Promise.all([
+    loadStaticSeasonProfiles(),
+    Promise.resolve(loadCachedProfiles()),
+  ]);
+  const baseProfiles: PlayerProfileMap = { ...staticProfs, ...cached };
+
   const uniqueCanonical = Array.from(
     new Set(
       wallets
         .map(canonicalAddress)
-        .filter((w) => w && w !== '0x0' && !(w in cached))
+        .filter((w) => w && w !== '0x0' && !(w in baseProfiles))
     )
   ).sort();
 
   if (uniqueCanonical.length === 0) {
-    return cached;
+    return baseProfiles;
   }
 
-  const merged: PlayerProfileMap = { ...cached };
+  const merged: PlayerProfileMap = { ...baseProfiles };
   const CHUNK_SIZE = 40;
 
   for (let i = 0; i < uniqueCanonical.length; i += CHUNK_SIZE) {

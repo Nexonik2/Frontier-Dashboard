@@ -48,5 +48,6 @@ scripts/*.txt
 
 # One-off discovery/inspection scripts (optional)
 scripts/*.py
+scripts/.cache/
 
 .agent/
