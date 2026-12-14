@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Crown, X } from 'lucide-react';
 import type {
+  RecapAspectSummary,
   RecapAwardEntry,
   RecapAwardKey,
   RecapBiggestBattle,
@@ -15,6 +16,7 @@ import { GameIcon, type GameIconName } from '../common/GameIcon';
 interface RecapPlayerDrawerProps {
   player: RecapPlayerRow | null;
   allPlayers: RecapPlayerRow[];
+  aspects?: RecapAspectSummary[];
   awards: Record<RecapAwardKey, RecapAwardEntry[]>;
   biggestBattles: RecapBiggestBattle[];
   seasonStartAt: number;
@@ -68,6 +70,7 @@ function formatDateTime(ts: number): string {
 export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
   player,
   allPlayers,
+  aspects,
   awards,
   biggestBattles,
   seasonStartAt,
@@ -145,6 +148,8 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
 
     const ranks: Record<string, number | null> = {
       glory: idx >= 0 ? idx + 1 : null,
+      heightAdded: rankByDesc((p) => p.heightAdded ?? 0),
+      lordsPrize: rankByDesc((p) => p.lordsPrize ?? 0),
       fragments: rankByDesc((p) => p.fragments),
       explores: rankByDesc((p) => p.explores),
       troopsRecruited: rankByDesc((p) => p.troopsRecruited),
@@ -152,6 +157,7 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
       pveKilled: rankByDesc((p) => p.pveKilled),
       troopsLost: rankByDesc((p) => p.troopsLost),
       deepGuardTroops: rankByDesc((p) => p.deepGuardTroops),
+      sitePayouts: rankByDesc((p) => p.sitePayouts),
       relicsCollected: rankByDesc((p) => p.relicsCollected),
       sitesUsed: rankByDesc((p) => p.sitesUsed),
       buildingsCount: rankByDesc((p) => p.buildingsCount),
@@ -403,8 +409,8 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
           </div>
         )}
 
-        {/* Headline KPI Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+        {/* Headline KPI Strip (6 cards: Glory, Height Added, LORDS Prize, Fragments, Reveals, Deployed) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
           <div className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
             <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
               <span>Season Glory</span>
@@ -415,6 +421,39 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
             </div>
             <div className="text-[10px] font-mono text-slate-500">
               {player.aspectRank ? `#${player.aspectRank} in ${meta.name}` : meta.name}
+            </div>
+          </div>
+
+          <div className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
+              <span>Height Added</span>
+              {renderRankBadge(categoryRanks.heightAdded)}
+            </div>
+            <div className="font-mono text-base font-bold text-slate-100 mt-0.5">
+              {formatNumber(Math.round(player.heightAdded ?? 0))}
+            </div>
+            <div className="text-[10px] font-mono text-slate-500">
+              {(() => {
+                const aspHeight = aspects?.find((a) => a.aspectId === player.aspectId)?.height ?? 0;
+                const h = player.heightAdded ?? 0;
+                if (aspHeight > 0 && h > 0) {
+                  return `${((h / aspHeight) * 100).toFixed(1)}% of ${meta.name}`;
+                }
+                return 'Hyperstructure built';
+              })()}
+            </div>
+          </div>
+
+          <div className="px-3 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+            <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
+              <span>LORDS Prize</span>
+              {renderRankBadge(categoryRanks.lordsPrize)}
+            </div>
+            <div className="font-mono text-base font-bold text-[#F5C43D] mt-0.5">
+              {formatNumber(player.lordsPrize ?? 0)} LORDS
+            </div>
+            <div className="text-[10px] font-mono text-slate-500">
+              Season 1 pool share
             </div>
           </div>
 
@@ -542,6 +581,51 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
             Exploration, Relics & Economy
           </h3>
 
+          {/* Expedition Sites Cleared + 4-way split */}
+          <div className="rounded-lg bg-slate-900/75 border border-slate-800/80 px-3 py-2.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                <GameIcon name="oath-fox" size="xs" />
+                <span>Expedition Sites Cleared</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <strong className="font-mono text-sm text-slate-100">
+                  {formatNumber(player.sitePayouts)}
+                </strong>
+                {renderRankBadge(categoryRanks.sitePayouts)}
+              </div>
+            </div>
+
+            {player.siteClears && (
+              <div className="grid grid-cols-4 gap-1.5 pt-1 border-t border-slate-800/70 text-center font-mono">
+                <div className="rounded bg-slate-950/70 px-1.5 py-1">
+                  <div className="text-[9.5px] text-slate-500">Camp</div>
+                  <div className="text-xs font-semibold text-slate-200">
+                    {formatNumber(player.siteClears.camp)}
+                  </div>
+                </div>
+                <div className="rounded bg-slate-950/70 px-1.5 py-1">
+                  <div className="text-[9.5px] text-slate-500">Rift</div>
+                  <div className="text-xs font-semibold text-sky-300">
+                    {formatNumber(player.siteClears.rift)}
+                  </div>
+                </div>
+                <div className="rounded bg-slate-950/70 px-1.5 py-1">
+                  <div className="text-[9.5px] text-slate-500">Ruin</div>
+                  <div className="text-xs font-semibold text-purple-300">
+                    {formatNumber(player.siteClears.ruin)}
+                  </div>
+                </div>
+                <div className="rounded bg-slate-950/70 px-1.5 py-1">
+                  <div className="text-[9.5px] text-slate-500">Beasts</div>
+                  <div className="text-xs font-semibold text-[#deb26f]">
+                    {formatNumber(player.siteClears.beasts)}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-2.5 text-xs">
             <div className="rounded-lg bg-slate-900/75 border border-slate-800/80 px-3 py-2">
               <div className="flex items-center justify-between gap-1 text-[10px] font-mono text-slate-400">
@@ -571,7 +655,7 @@ export const RecapPlayerDrawer: React.FC<RecapPlayerDrawerProps> = ({
                 {formatNumber(player.sitesUsed)} uses
               </div>
               <div className="text-[10px] font-mono text-slate-500">
-                {formatNumber(player.sitePayouts)} Deep site payouts
+                Buff sites activated
               </div>
             </div>
 

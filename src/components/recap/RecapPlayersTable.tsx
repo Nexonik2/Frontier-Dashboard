@@ -14,6 +14,8 @@ interface RecapPlayersTableProps {
 
 type SortKey =
   | 'glory'
+  | 'heightAdded'
+  | 'lordsPrize'
   | 'fragments'
   | 'explores'
   | 'pveKilled'
@@ -31,6 +33,16 @@ const PAGE_SIZE = 25;
 
 const SORT_COLS: Array<{ key: SortKey; label: string; title?: string }> = [
   { key: 'glory', label: 'Glory' },
+  {
+    key: 'heightAdded',
+    label: 'Height',
+    title: 'Hyperstructure Height added (RaceMember.contribution)',
+  },
+  {
+    key: 'lordsPrize',
+    label: 'LORDS',
+    title: 'Estimated Season 1 LORDS prize share from Aspect pool',
+  },
   {
     key: 'fragments',
     label: 'Fragments',
@@ -82,8 +94,8 @@ export const RecapPlayersTable: React.FC<RecapPlayersTableProps> = ({
     });
 
     list.sort((a, b) => {
-      const av = a[sortKey];
-      const bv = b[sortKey];
+      const av = a[sortKey] ?? 0;
+      const bv = b[sortKey] ?? 0;
       if (av !== bv) return sortDesc ? bv - av : av - bv;
       return b.glory - a.glory;
     });
@@ -172,7 +184,7 @@ export const RecapPlayersTable: React.FC<RecapPlayersTableProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto custom-scrollbar pb-1.5">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
@@ -236,6 +248,12 @@ export const RecapPlayersTable: React.FC<RecapPlayersTableProps> = ({
                   </td>
                   <td className="py-2 px-2 text-right font-mono text-[#F3D08A] font-semibold">
                     {formatNumber(Math.round(p.glory))}
+                  </td>
+                  <td className="py-2 px-2 text-right font-mono text-slate-100">
+                    {formatNumber(Math.round(p.heightAdded ?? 0))}
+                  </td>
+                  <td className="py-2 px-2 text-right font-mono text-[#F5C43D]">
+                    {formatNumber(p.lordsPrize ?? 0)}
                   </td>
                   <td className="py-2 px-2 text-right font-mono text-cyan-300">
                     {formatNumber(p.fragments)}

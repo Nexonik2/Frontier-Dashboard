@@ -150,7 +150,7 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
   const [recap, setRecap] = useState<SeasonRecapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [advancedMode, setAdvancedMode] = useState(false);
+  const [advancedMode, setAdvancedMode] = useState(true);
   const [inspectedWallet, setInspectedWallet] = useState<string | null>(null);
 
   // Advanced chart & ledger controls
@@ -581,10 +581,24 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
           <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-display font-bold tracking-wide text-slate-100">
-                Hyperstructure Height
+                Hyperstructure Height & LORDS Pool
               </span>
               <span className="text-[10px] font-mono text-slate-400">
-                Target: {formatNumber(recap.game.finishHeight)}
+                Target: {formatNumber(recap.game.finishHeight)} ·{' '}
+                <strong className="text-[#F5C43D]">
+                  {formatNumber(
+                    recap.aspects.reduce((sum, a) => {
+                      const isWinner =
+                        recap.game.winnerAspects.includes(a.aspectId) ||
+                        a.height >= recap.game.finishHeight;
+                      const pool =
+                        a.lordsPool ??
+                        Math.min(100_000, a.height * 10) + (isWinner ? 100_000 : 0);
+                      return sum + pool;
+                    }, 0)
+                  )}{' '}
+                  LORDS
+                </strong>
               </span>
             </div>
 
@@ -595,6 +609,12 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
                   100,
                   (a.height / Math.max(1, recap.game.finishHeight)) * 100
                 );
+                const isWinner =
+                  recap.game.winnerAspects.includes(a.aspectId) ||
+                  a.height >= recap.game.finishHeight;
+                const lordsPool =
+                  a.lordsPool ??
+                  Math.min(100_000, a.height * 10) + (isWinner ? 100_000 : 0);
                 return (
                   <div key={a.aspectId} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -608,6 +628,10 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
                       <span className="font-mono text-slate-200">
                         <strong>{formatNumber(a.height)}</strong>{' '}
                         <span className="text-slate-500">({Math.round(pct)}%)</span>
+                        <span className="text-[#F3D08A] font-semibold">
+                          {' '}
+                          · {formatNumber(lordsPool)} LORDS
+                        </span>
                       </span>
                     </div>
                     <div className="h-2.5 w-full rounded-full bg-slate-900 border border-slate-800/80 overflow-hidden">
@@ -821,7 +845,7 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-800/80">
                   Deep Control & Standing
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto custom-scrollbar pb-1">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
@@ -880,7 +904,7 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 pb-1 border-b border-slate-800/80">
                   Combat & Mobilization
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto custom-scrollbar pb-1">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
@@ -1274,6 +1298,7 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
       <RecapPlayerDrawer
         player={inspectedPlayer}
         allPlayers={recap.players}
+        aspects={recap.aspects}
         awards={recap.awards}
         biggestBattles={recap.biggestBattles}
         seasonStartAt={recap.game.startAt}

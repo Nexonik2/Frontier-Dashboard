@@ -21,6 +21,7 @@ export interface RecapGameMeta {
 export interface RecapAspectSummary {
   aspectId: AspectId;
   height: number;
+  lordsPool?: number;
   glory: number;
   realms: number;
   tiers: [number, number, number, number];
@@ -144,6 +145,8 @@ export interface RecapPlayerRow {
   deepestDepth: number;
   glory: number;
   aspectRank: number | null;
+  heightAdded?: number;
+  lordsPrize?: number;
   fragments: number;
   explores: number;
   uniqueCoords: number;
@@ -162,6 +165,12 @@ export interface RecapPlayerRow {
   relicMaxRank: number;
   sitesUsed: number;
   sitePayouts: number;
+  siteClears?: {
+    camp: number;
+    rift: number;
+    ruin: number;
+    beasts: number;
+  };
   buildingsCount: number;
   buildingsBuilt: number;
   buildingLaborSpent: number;
@@ -233,7 +242,7 @@ export function fetchSeasonRecapData(forceRefresh = false): Promise<SeasonRecapD
   if (!forceRefresh && recapPromise) return recapPromise;
 
   recapPromise = (async () => {
-    const res = await fetch('/data/season1-recap.json?v=s1-final', {
+    const res = await fetch('/data/season1-recap.json?v=s1-final-2', {
       cache: 'no-cache',
     });
     if (!res.ok) {

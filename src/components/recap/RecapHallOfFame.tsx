@@ -210,7 +210,9 @@ export const RecapHallOfFame: React.FC<RecapHallOfFameProps> = ({
       <section
         key={meta.key}
         style={getAspectTopBorderStyle(topAspect)}
-        className="relative overflow-hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 shadow-sm flex flex-col justify-between gap-2.5"
+        className={`relative overflow-hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 shadow-sm flex flex-col gap-2.5 ${
+          advancedMode ? 'justify-start' : 'justify-between'
+        }`}
       >
         <AspectTopGlow aspectId={topAspect} heightClass="h-12" />
 
@@ -285,7 +287,7 @@ export const RecapHallOfFame: React.FC<RecapHallOfFameProps> = ({
                   key={`${entry.wallet}-${entry.realmId}-${idx}`}
                   type="button"
                   onClick={() => onSelectWallet?.(entry.wallet)}
-                  className={`w-full text-left rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
+                  className={`w-full min-h-[44px] text-left rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs transition cursor-pointer ${
                     idx === 0
                       ? 'bg-slate-950/90 border border-[#c9a86a]/30 hover:border-[#c9a86a]/60'
                       : 'bg-slate-950/45 hover:bg-slate-950/85 border border-transparent hover:border-slate-800'
@@ -318,9 +320,16 @@ export const RecapHallOfFame: React.FC<RecapHallOfFameProps> = ({
                     >
                       {meta.formatValue(entry.value, seasonStartAt)}
                     </span>
-                    {!meta.hideSecondary && entry.secondary && (
+                    {!meta.hideSecondary && entry.secondary ? (
                       <span className="block text-[9.5px] text-slate-500">
                         {entry.secondary}
+                      </span>
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="block text-[9.5px] select-none invisible"
+                      >
+                        &nbsp;
                       </span>
                     )}
                   </div>
