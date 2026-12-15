@@ -74,6 +74,7 @@ export interface RecapHourlyPoint {
   altars: Record<string, number>;
   realmsCum: Record<string, number>;
   tiersCum: [number, number, number, number];
+  depthsCum?: [number, number, number, number];
   pveBattles: number;
   pvpBattles: number;
   troopsSlainPve: number;
@@ -217,6 +218,32 @@ export interface RecapResearchAdoption {
   tracks: RecapResearchTrack[];
 }
 
+export interface RecapDailyRetentionPoint {
+  day: number;
+  newRealms: number;
+  newActive: number;
+  returningActive: number;
+  activeTotal: number;
+}
+
+export interface RecapRetentionCohort {
+  key: string;
+  label: string;
+  startDay: number;
+  endDay: number;
+  size: number;
+  activeByDay: Record<string, number>;
+}
+
+export interface RecapRetentionAnalytics {
+  totalRealms: number;
+  activeRealmsCount: number;
+  avgActiveDays: number;
+  activeDaysCounts: number[];
+  daily: RecapDailyRetentionPoint[];
+  cohorts: RecapRetentionCohort[];
+}
+
 export interface SeasonRecapData {
   schemaVersion: number;
   generatedAt: number;
@@ -228,6 +255,7 @@ export interface SeasonRecapData {
   hourlySeries: RecapHourlyPoint[];
   oathMeta?: Record<'Knight' | 'Archer' | 'Scout', RecapOathUnitStats>;
   researchAdoption?: RecapResearchAdoption;
+  retention?: RecapRetentionAnalytics;
   awards: Record<RecapAwardKey, RecapAwardEntry[]>;
   biggestBattles: RecapBiggestBattle[];
   players: RecapPlayerRow[];
@@ -242,7 +270,7 @@ export function fetchSeasonRecapData(forceRefresh = false): Promise<SeasonRecapD
   if (!forceRefresh && recapPromise) return recapPromise;
 
   recapPromise = (async () => {
-    const res = await fetch('/data/season1-recap.json?v=s1-final-2', {
+    const res = await fetch('/data/season1-recap.json?v=s1-final-3', {
       cache: 'no-cache',
     });
     if (!res.ok) {

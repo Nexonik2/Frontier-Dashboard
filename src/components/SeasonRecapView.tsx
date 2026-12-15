@@ -22,6 +22,7 @@ import { RecapHallOfFame } from './recap/RecapHallOfFame';
 import { RecapMetaAnalytics } from './recap/RecapMetaAnalytics';
 import { RecapPlayerDrawer } from './recap/RecapPlayerDrawer';
 import { RecapPlayersTable } from './recap/RecapPlayersTable';
+import { RecapRetentionSection } from './recap/RecapRetentionSection';
 import {
   SeasonTimelineChart,
   type TimelineSeriesDef,
@@ -1285,6 +1286,14 @@ export const SeasonRecapView: React.FC<SeasonRecapViewProps> = ({ profiles }) =>
             profiles={profiles}
             advancedMode
             onSelectWallet={handleSelectWallet}
+          />
+
+          {/* Player Activity, Depth Progression, Funnel & Retention */}
+          <RecapRetentionSection
+            players={recap.players}
+            hourlySeries={recap.hourlySeries}
+            dailyResets={recap.dailyResets}
+            retention={recap.retention}
           />
 
           <RecapPlayersTable
